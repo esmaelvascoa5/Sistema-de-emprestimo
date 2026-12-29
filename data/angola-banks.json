@@ -1,0 +1,28 @@
+{
+  "source": "Lista de instituições bancárias em atividade fornecida pelo utilizador; confirmar situação atual no BNA.",
+  "checkedAt": "2026-12-29",
+  "banks": [
+    { "name": "Access Bank Angola", "sigla": "ABA" },
+    { "name": "African Bank of Oman", "sigla": "ABO" },
+    { "name": "Banco Angolano de Investimentos", "sigla": "BAI" },
+    { "name": "Banco BIC", "sigla": "BIC" },
+    { "name": "Banco Comercial Angolano", "sigla": "BCA" },
+    { "name": "Banco Comercial do Huambo", "sigla": "BCH" },
+    { "name": "Banco Caixa Geral Angola", "sigla": "BCGA" },
+    { "name": "Banco de Comércio e Indústria", "sigla": "BCI" },
+    { "name": "Banco da China - Sucursal em Luanda", "sigla": "BOC" },
+    { "name": "Banco de Desenvolvimento de Angola", "sigla": "BDA" },
+    { "name": "Banco de Fomento Angola", "sigla": "BFA" },
+    { "name": "Banco de Investimento Rural", "sigla": "BIR" },
+    { "name": "Banco de Negócios Internacional", "sigla": "BNI" },
+    { "name": "Banco de Poupança e Crédito", "sigla": "BPC" },
+    { "name": "Banco Económico", "sigla": "BE" },
+    { "name": "Banco Keve", "sigla": "KEVE" },
+    { "name": "Banco Millennium Atlântico", "sigla": "ATL" },
+    { "name": "Banco Sol", "sigla": "SOL" },
+    { "name": "Banco Valor", "sigla": "BVB" },
+    { "name": "Banco Yetu", "sigla": "YETU" },
+    { "name": "Banco de Crédito do Sul", "sigla": "BCS" },
+    { "name": "Standard Bank de Angola", "sigla": "SBA" }
+  ]
+}

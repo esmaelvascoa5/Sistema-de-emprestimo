@@ -1,0 +1,75 @@
+'use server'
+
+import { z } from 'zod'
+import { eq } from 'drizzle-orm'
+import { headers } from 'next/headers'
+import { auth } from '@/lib/auth'
+import { db } from '@/lib/db'
+import { user } from '@/lib/db/schema'
+import { requireUser } from '@/lib/session'
+import { ok, fail, firstIssue } from '@/lib/action-utils'
+import type { ActionResult } from '@/components/action-button'
+
+const profileSchema = z.object({
+  name: z.string().trim().min(2, 'Indique o nome próprio.').max(60),
+  sobrenome: z.string().trim().min(2, 'Indique o sobrenome.').max(90),
+  telefone: z.string().trim().max(30).optional().default(''),
+  nif: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^\d{9}[A-Z]{2}\d{3}$/, 'O NIF deve ter 14 caracteres: 9 dígitos, 2 letras e 3 dígitos (ex.: 007410994LA046).')
+    .or(z.literal(''))
+    .optional()
+    .default(''),
+})
+
+export async function updateOwnProfile(input: z.infer<typeof profileSchema>): Promise<ActionResult> {
+  const userSession = await requireUser()
+  const parsed = profileSchema.safeParse(input)
+  if (!parsed.success) return fail(firstIssue(parsed.error))
+  const d = parsed.data
+  await db
+    .update(user)
+    .set({
+      name: d.name,
+      sobrenome: d.sobrenome,
+      telefone: d.telefone || null,
+      nif: d.nif || null,
+      updatedAt: new Date(),
+    })
+    .where(eq(user.id, userSession.id))
+  return ok('Perfil atualizado.')
+}
+
+const passwordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Introduza a palavra-passe atual.'),
+    newPassword: z.string().min(8, 'A nova palavra-passe deve ter pelo menos 8 caracteres.').max(72),
+    confirmPassword: z.string().min(1, 'Confirme a nova palavra-passe.'),
+  })
+  .refine((d) => d.newPassword === d.confirmPassword, {
+    message: 'A confirmação não corresponde à nova palavra-passe.',
+    path: ['confirmPassword'],
+  })
+
+export async function changeOwnPassword(input: z.infer<typeof passwordSchema>): Promise<ActionResult> {
+  await requireUser()
+  const parsed = passwordSchema.safeParse(input)
+  if (!parsed.success) return fail(firstIssue(parsed.error))
+
+  try {
+    await auth.api.changePassword({
+      headers: await headers(),
+      body: {
+        currentPassword: parsed.data.currentPassword,
+        newPassword: parsed.data.newPassword,
+        revokeOtherSessions: true,
+      },
+    })
+  } catch (err) {
+    console.log('[v0] Falha ao alterar palavra-passe:', err)
+    return fail('A palavra-passe atual não está correta.')
+  }
+  return ok('Palavra-passe alterada. As outras sessões foram encerradas.')
+}

@@ -1,0 +1,437 @@
+{
+  "source": "https://mat.gov.ao/web/mapa-de-angola",
+  "checkedAt": "2026-12-29",
+  "provinces": [
+    {
+      "name": "CUANDO",
+      "municipalities": [
+        "CUITO CUANAVALE",
+        "DIRICO",
+        "MAVINGA",
+        "RIVUNGO",
+        "XIPUNDO",
+        "DIMA",
+        "LUIANA",
+        "MUCUSSO",
+        "LUENGUE"
+      ]
+    },
+    {
+      "name": "CUBANGO",
+      "municipalities": [
+        "CALAI",
+        "CUANGAR",
+        "CUCHI",
+        "CUTATO",
+        "CAIUNDO",
+        "LONGA",
+        "MENONGUE",
+        "NANCOVA",
+        "SAVATE",
+        "CHINGUANJA",
+        "MAVENGUE"
+      ]
+    },
+    {
+      "name": "MOXICO",
+      "municipalities": [
+        "CHIÚME",
+        "LUMBALA NGUIMBO",
+        "CAMANONGUE",
+        "LÉUA",
+        "ALTO CUITO",
+        "LUTEMBO",
+        "CANGUMBE",
+        "LUENA",
+        "CANGAMBA",
+        "LUCUSSE",
+        "NINDA",
+        "LUTUAI"
+      ]
+    },
+    {
+      "name": "MOXICO LESTE",
+      "municipalities": [
+        "CAZOMBO",
+        "LUACANO",
+        "CAMEIA",
+        "LUAU",
+        "NANA CANDUNDO",
+        "MACONDO",
+        "CAIANDA",
+        "LÓVUA DO ZAMBEZE",
+        "LAGO DILOLO"
+      ]
+    },
+    {
+      "name": "LUNDA-SUL",
+      "municipalities": [
+        "CACOLO",
+        "DALA",
+        "MUCONDA",
+        "SAURIMO",
+        "CHILUAGE",
+        "CASSAI-SUL",
+        "XASSENGUE",
+        "ALTO CHICAPA",
+        "SOMBO",
+        "MURIEGE",
+        "LUMA CASSAI",
+        "CAZAGE",
+        "MUANGUEJI",
+        "CASSENGO"
+      ]
+    },
+    {
+      "name": "LUNDA-NORTE",
+      "municipalities": [
+        "CAMBULO",
+        "CAPENDA CAMULEMBA",
+        "CAUNGULA",
+        "CHITATO",
+        "CUANGO",
+        "CUÍLO",
+        "LUBALO",
+        "LUCAPA",
+        "LÓVUA",
+        "XÁ-MUTEBA",
+        "DUNDO",
+        "XÁ CASSAU",
+        "CAMAXILO",
+        "LUANGUE",
+        "LUREMO",
+        "CANZAR",
+        "CASSANJE CALUCALA",
+        "MUSSUNGUE",
+        "CAFUNFU"
+      ]
+    },
+    {
+      "name": "MALANJE",
+      "municipalities": [
+        "CACUSO",
+        "CAHOMBO",
+        "CALANDULA",
+        "CAMBUNDI CATEMBO",
+        "CANGANDALA",
+        "KIWABA NZOJI",
+        "KUNDA DYA BAZE",
+        "LUQUEMBO",
+        "MALANJE",
+        "MARIMBA",
+        "MASSANGO",
+        "QUELA",
+        "QUIRIMA",
+        "CATECO CANGOLA",
+        "CUALE",
+        "PUNGO A NDONGO",
+        "NGOLA LUIJI",
+        "QUIHUHU",
+        "XANDEL",
+        "CAMBO SUINGINGE",
+        "MILANDO",
+        "QUITAPA",
+        "CAPUNDA",
+        "MUQUIXE",
+        "QUÊSSUA",
+        "CACULAMA",
+        "MBANJI YA NGOLA"
+      ]
+    },
+    {
+      "name": "BIÉ",
+      "municipalities": [
+        "ANDULO",
+        "CAMACUPA",
+        "CATABOLA",
+        "CHINGUAR",
+        "CHITEMBO",
+        "CUEMBA",
+        "CUITO",
+        "CUNHINGA",
+        "NHARÊA",
+        "LUANDO",
+        "RINGOMA",
+        "MUMBUÉ",
+        "CALUCINGA",
+        "CHICALA",
+        "CHIPETA",
+        "UMPULO",
+        "LÚBIA",
+        "CAMBÂNDUA",
+        "BELO HORIZONTE"
+      ]
+    },
+    {
+      "name": "UÍGE",
+      "municipalities": [
+        "UÍGE",
+        "CANGOLA",
+        "AMBUÍLA",
+        "BEMBE",
+        "NOVA ESPERANÇA",
+        "BUNGO",
+        "MILUNGA",
+        "DAMBA",
+        "MAQUELA DO ZOMBO",
+        "MUCABA",
+        "NEGAGE",
+        "PURI",
+        "QUIMBELE",
+        "DANGE QUITEXE",
+        "SANZA POMBO",
+        "SONGO",
+        "SACANDICA",
+        "NSOSSO",
+        "LUCUNGA",
+        "QUIPEDRO",
+        "MASSAU",
+        "VISTA ALEGRE",
+        "ALTO ZAZA"
+      ]
+    },
+    {
+      "name": "CUNENE",
+      "municipalities": [
+        "CAHAMA",
+        "CUANHAMA",
+        "CUROCA",
+        "CUVELAI",
+        "NAMACUNDE",
+        "OMBANDJA",
+        "CHIÉDE",
+        "NEHONE",
+        "HUMBE",
+        "MUPA",
+        "NAULILA",
+        "CHITADO",
+        "CAFIMA",
+        "CHISSUATA"
+      ]
+    },
+    {
+      "name": "HUÍLA",
+      "municipalities": [
+        "CACONDA",
+        "CACULA",
+        "CALUQUEMBE",
+        "CHIBIA",
+        "CHICOMBA",
+        "CHIPINDO",
+        "CUVANGO",
+        "GAMBOS",
+        "HUMPATA",
+        "JAMBA MINEIRA",
+        "LUBANGO",
+        "MATALA",
+        "QUILENGUES",
+        "QUIPUNGO",
+        "DONGO",
+        "HOQUE",
+        "CAPELONGO",
+        "CHITUTO",
+        "CAPUNDA CAVILONGO",
+        "VITI VIVALI",
+        "GALANGUE",
+        "PALANCA",
+        "CHICUNGO"
+      ]
+    },
+    {
+      "name": "NAMIBE",
+      "municipalities": [
+        "MOÇÂMEDES",
+        "CAMUCUIO",
+        "BIBALA",
+        "VIREI",
+        "TÔMBUA",
+        "LUCIRA",
+        "IONA",
+        "SACOMAR",
+        "CACIMBAS"
+      ]
+    },
+    {
+      "name": "HUAMBO",
+      "municipalities": [
+        "BAILUNDO",
+        "CAÁLA",
+        "CACHIUNGO",
+        "CHICALA CHOLOANGA",
+        "CHINJENJE",
+        "ECUNHA",
+        "HUAMBO",
+        "LONDUIMBALI",
+        "LONGONJO",
+        "MUNGO",
+        "UCUMA",
+        "BIMBE",
+        "SAMBO",
+        "GALANGA",
+        "ALTO HAMA",
+        "CHILATA",
+        "CUIMA"
+      ]
+    },
+    {
+      "name": "BENGUELA",
+      "municipalities": [
+        "BAÍA FARTA",
+        "BALOMBO",
+        "BOCOIO",
+        "CAIMBAMBO",
+        "CATUMBELA",
+        "CHONGORÓI",
+        "CUBAL",
+        "GANDA",
+        "LOBITO",
+        "BENGUELA",
+        "EGITO PRAIA",
+        "CHINDUMBO",
+        "DOMBE GRANDE",
+        "CAPUPA",
+        "BIÓPIO",
+        "CHILA",
+        "CHICUMA",
+        "BABAERA",
+        "IAMBALA",
+        "CATENGUE",
+        "BOLONGUERA",
+        "CANHAMELA",
+        "NAVEGANTES"
+      ]
+    },
+    {
+      "name": "CUANZA-SUL",
+      "municipalities": [
+        "GABELA",
+        "CASSONGUE",
+        "WAKU KUNGO",
+        "CONDA",
+        "EBO",
+        "CALULO",
+        "MUSSENDE",
+        "PORTO AMBOIM",
+        "QUIBALA",
+        "QUILENDA",
+        "SELES",
+        "SUMBE",
+        "QUIRIMBO",
+        "MUNENGA",
+        "QUISSONGO",
+        "GUNGO",
+        "SANGA",
+        "GANGULA",
+        "PAMBANGALA",
+        "CONDÉ",
+        "AMBOIVA",
+        "LONHE",
+        "QUENHA",
+        "BOA ENTRADA"
+      ]
+    },
+    {
+      "name": "ZAIRE",
+      "municipalities": [
+        "MBANZA KONGO",
+        "SOYO",
+        "NZETO",
+        "CUIMBA",
+        "NÓQUI",
+        "TOMBOCO",
+        "LUVO",
+        "LUFICO",
+        "QUÊLO",
+        "SERRA DE CANDA",
+        "QUINDEJE"
+      ]
+    },
+    {
+      "name": "CUANZA-NORTE",
+      "municipalities": [
+        "AMBACA",
+        "BANGA",
+        "BOLONGONGO",
+        "CAMBAMBE",
+        "CAZENGO",
+        "GOLUNGO ALTO",
+        "LUCALA",
+        "NGONGUEMBO",
+        "QUICULUNGO",
+        "SAMBA CAJÚ",
+        "MASSANGANO",
+        "CÊRCA",
+        "TANGO",
+        "TERREIRO",
+        "ALDEIA NOVA",
+        "CACULO CABAÇA",
+        "LUINGA"
+      ]
+    },
+    {
+      "name": "BENGO",
+      "municipalities": [
+        "BULA ATUMBA",
+        "DANDE",
+        "QUIBAXE",
+        "NAMBUANGONGO",
+        "PANGO ALUQUÉM",
+        "AMBRIZ",
+        "MUXALUANDO",
+        "PIRI",
+        "QUICUNZO",
+        "ÚCUA",
+        "PANGUILA",
+        "BARRA DO DANDE"
+      ]
+    },
+    {
+      "name": "CABINDA",
+      "municipalities": [
+        "BELIZE",
+        "BUCO-ZAU",
+        "CABINDA",
+        "CACONGO",
+        "MICONJE",
+        "MASSABI",
+        "NECUTO",
+        "TANDO ZINZE",
+        "LIAMBO",
+        "NGOIO"
+      ]
+    },
+    {
+      "name": "LUANDA",
+      "municipalities": [
+        "BELAS",
+        "CACUACO",
+        "CAZENGA",
+        "KILAMBA KIAXI",
+        "VIANA",
+        "MUSSULO",
+        "SAMBIZANGA",
+        "RANGEL",
+        "MAIANGA",
+        "SAMBA",
+        "CAMAMA",
+        "MULENVOS",
+        "KILAMBA",
+        "HOJI YA HENDA",
+        "INGOMBOTA",
+        "TALATONA"
+      ]
+    },
+    {
+      "name": "ICOLO E BENGO",
+      "municipalities": [
+        "CATETE",
+        "QUIÇAMA",
+        "CALUMBO",
+        "CABIRI",
+        "CABO LEDO",
+        "BOM JESUS",
+        "SEQUELE"
+      ]
+    }
+  ]
+}

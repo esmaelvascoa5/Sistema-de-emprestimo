@@ -1,0 +1,369 @@
+'use client'
+
+import * as React from 'react'
+import { useRouter } from 'next/navigation'
+import { BanknoteIcon, FileSignatureIcon, Loader2Icon } from 'lucide-react'
+import { toast } from 'sonner'
+import { EmptyState } from '@/components/empty-state'
+import { StatusBadge } from '@/components/status-badge'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { SelectNative } from '@/components/select-native'
+import { getCreditorExpressAccounts, lookupCreditorIban, payOwnInstallment } from '@/app/actions/devedor'
+import { formatDate, formatKz, formatPercent, fullName } from '@/lib/format'
+import type { ContratoPortal, ParcelaPortal } from '@/lib/queries/portal'
+
+const METODOS = ['TRANSFERENCIA', 'MULTICAIXA', 'EXPRESS', 'DINHEIRO', 'CHEQUE'] as const
+
+const emFalta = (p: ParcelaPortal) =>
+  Math.max(0, Math.round((p.valor_principal + p.valor_juros + p.valor_multa - p.valor_pago - p.valor_pendente) * 100) / 100)
+
+export function DevedorContracts({
+  contratos,
+  parcelas,
+}: {
+  contratos: ContratoPortal[]
+  parcelas: ParcelaPortal[]
+}) {
+  const [target, setTarget] = React.useState<{ contrato: ContratoPortal; parcela: ParcelaPortal } | null>(null)
+
+  if (contratos.length === 0) {
+    return (
+      <EmptyState
+        title="Ainda não tem contratos"
+        description="Os contratos são criados automaticamente quando aceita uma proposta de um credor."
+      />
+    )
+  }
+
+  return (
+    <>
+      <ul className="flex flex-col gap-5">
+        {contratos.map((c) => {
+          const doContrato = parcelas.filter((p) => p.contrato_emprestimo_id === c.id)
+          const pagas = doContrato.filter((p) => p.status === 'PAGA').length
+          const emAberto = doContrato.filter((p) => p.status !== 'PAGA')
+          const progresso = doContrato.length ? (pagas / doContrato.length) * 100 : 0
+          const podePagar = c.status === 'ATIVO' || c.status === 'EM_ATRASO'
+
+          return (
+            <li key={c.id} className="rounded-xl border border-border bg-card">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border p-5">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-display text-base font-semibold">Contrato {c.numero_contrato}</h2>
+                    <StatusBadge status={c.status} />
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Credor {fullName({ name: c.contraparte_nome, sobrenome: c.contraparte_sobrenome })} ·{' '}
+                    {formatKz(c.valor_emprestimo)} a {formatPercent(c.taxa_juros, 2)}/mês em {c.quantidade_parcelas}{' '}
+                    {c.quantidade_parcelas === 1 ? 'prestação' : 'prestações'} de {formatKz(c.valor_parcela)}
+                  </p>
+                </div>
+                <div className="min-w-44 text-left sm:text-right">
+                  <p className="text-xs text-muted-foreground">
+                    Pago {formatKz(c.pago)} de {formatKz(c.total_devido)}
+                  </p>
+                  <p className="mt-0.5 font-mono text-xs tabular-nums">
+                    {pagas}/{doContrato.length} prestações
+                  </p>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                    <div className="h-full rounded-full bg-primary" style={{ width: `${progresso}%` }} />
+                  </div>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-left text-[11px] tracking-wide text-muted-foreground uppercase">
+                      <th className="px-5 py-2.5 font-medium">#</th>
+                      <th className="px-3 py-2.5 font-medium">Vencimento</th>
+                      <th className="px-3 py-2.5 text-right font-medium">Prestação</th>
+                      <th className="px-3 py-2.5 text-right font-medium">Pago</th>
+                      <th className="px-3 py-2.5 font-medium">Estado</th>
+                      <th className="px-5 py-2.5 text-right font-medium">Ação</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {emAberto.map((p) => {
+                      const falta = emFalta(p)
+                      return (
+                        <tr key={p.id} className={p.status === 'VENCIDA' ? 'bg-destructive/5' : undefined}>
+                          <td className="px-5 py-2.5 font-mono text-xs tabular-nums">{p.numero_parcelas}</td>
+                          <td className="px-3 py-2.5 text-xs whitespace-nowrap">{formatDate(p.data_vencimento)}</td>
+                          <td className="px-3 py-2.5 text-right font-mono text-xs tabular-nums">
+                            {formatKz(p.valor_principal + p.valor_juros + p.valor_multa)}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono text-xs tabular-nums">{formatKz(p.valor_pago)}</td>
+                          <td className="px-3 py-2.5">
+                            <StatusBadge status={p.status} />
+                          </td>
+                          <td className="px-5 py-2.5 text-right">
+                            {falta > 0 && p.status !== 'PAGA' && podePagar ? (
+                              <Button size="xs" variant="outline" onClick={() => setTarget({ contrato: c, parcela: p })}>
+                                <BanknoteIcon className="size-3.5" />
+                                Pagar {formatKz(falta)}
+                              </Button>
+                            ) : p.status !== 'PAGA' && p.valor_pendente > 0 ? (
+                              <span className="text-xs text-muted-foreground">A aguardar confirmação</span>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {emAberto.length === 0 && doContrato.length > 0 && (
+                <p className="border-t border-border bg-emerald-500/5 px-5 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-300">
+                  Todas as prestações deste contrato estão pagas.
+                </p>
+              )}
+
+              <div className="flex items-center gap-2 border-t border-border px-5 py-3 text-xs text-muted-foreground">
+                <FileSignatureIcon className="size-3.5" />
+                Contrato celebrado a {formatDate(c.data_contrato)}
+                {c.proximo_vencimento ? ` · próximo vencimento a ${formatDate(c.proximo_vencimento)}` : ''}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+
+      {target && (
+        <PayDialog
+          key={target.parcela.id}
+          contrato={target.contrato}
+          parcela={target.parcela}
+          onClose={() => setTarget(null)}
+        />
+      )}
+    </>
+  )
+}
+
+function PayDialog({
+  contrato,
+  parcela,
+  onClose,
+}: {
+  contrato: ContratoPortal
+  parcela: ParcelaPortal
+  onClose: () => void
+}) {
+  const router = useRouter()
+  const falta = emFalta(parcela)
+  const [valor, setValor] = React.useState(String(falta))
+  const [metodo, setMetodo] = React.useState<(typeof METODOS)[number]>('TRANSFERENCIA')
+  const [iban, setIban] = React.useState('')
+  const [express, setExpress] = React.useState('')
+  const [expressAccounts, setExpressAccounts] = React.useState<{ id: number; express: string | null; banco: string }[]>([])
+  const [loadingExpress, setLoadingExpress] = React.useState(false)
+  const [lookup, setLookup] = React.useState<{ iban: string; titular: string; banco: string } | null>(null)
+  const [checkingIban, setCheckingIban] = React.useState(false)
+  const [referencia, setReferencia] = React.useState('')
+  const [pending, setPending] = React.useState(false)
+
+  React.useEffect(() => {
+    if (metodo !== 'EXPRESS') return
+    let active = true
+    setLoadingExpress(true)
+    void getCreditorExpressAccounts({ contratoId: contrato.id })
+      .then((result) => {
+        if (!active) return
+        if (!result.ok) {
+          setExpressAccounts([])
+          toast.error(result.error)
+          return
+        }
+        setExpressAccounts(result.accounts)
+        setExpress(result.accounts[0]?.express ?? '')
+      })
+      .catch(() => {
+        if (active) {
+          setExpressAccounts([])
+          toast.error('Não foi possível carregar os destinos Express do credor.')
+        }
+      })
+      .finally(() => active && setLoadingExpress(false))
+    return () => { active = false }
+  }, [metodo, contrato.id])
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    if (pending) return
+    const normalizedIban = iban.replaceAll(' ', '').toUpperCase()
+    if (metodo === 'TRANSFERENCIA' && lookup?.iban !== normalizedIban) {
+      toast.error('Verifique primeiro o IBAN do credor.')
+      return
+    }
+    setPending(true)
+    try {
+      const result = await payOwnInstallment({
+        contratoId: contrato.id,
+        parcelaId: parcela.id,
+        valor: Number(valor),
+        metodo,
+        iban: metodo === 'TRANSFERENCIA' ? normalizedIban : '',
+        express: metodo === 'EXPRESS' ? express : '',
+        referencia,
+      })
+      if (result.ok) {
+        toast.success(result.message ?? 'Pagamento registado.')
+        onClose()
+        router.refresh()
+      } else {
+        toast.error(result.error)
+      }
+    } catch (error) {
+      console.error('[devedor] Erro ao enviar pagamento:', error)
+      toast.error('Não foi possível enviar o pagamento. Tente novamente.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  async function verifyIban() {
+    const normalizedIban = iban.replaceAll(' ', '').toUpperCase()
+    if (!normalizedIban) {
+      toast.error('Indique o IBAN do credor.')
+      return
+    }
+    setCheckingIban(true)
+    try {
+      const result = await lookupCreditorIban({ contratoId: contrato.id, iban: normalizedIban })
+      if (!result.ok) {
+        setLookup(null)
+        toast.error(result.error)
+        return
+      }
+      setLookup({ iban: normalizedIban, titular: result.titular, banco: result.banco })
+    } catch {
+      setLookup(null)
+      toast.error('Não foi possível verificar o IBAN.')
+    } finally {
+      setCheckingIban(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Pagar prestação {parcela.numero_parcelas}</DialogTitle>
+          <DialogDescription>
+            Contrato {contrato.numero_contrato} · vencimento a {formatDate(parcela.data_vencimento)} · em dívida{' '}
+            {formatKz(falta)}.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="grid grid-cols-1 gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="pay-valor">Valor a pagar (Kz)</Label>
+              <Input
+                id="pay-valor"
+                type="number"
+                inputMode="decimal"
+                min={1}
+                max={falta}
+                step={0.01}
+                value={valor}
+                onChange={(e) => setValor(e.target.value)}
+                required
+                className="h-9 bg-background"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="pay-metodo">Método</Label>
+              <SelectNative
+                id="pay-metodo"
+                value={metodo}
+                onChange={(e) => setMetodo(e.target.value as (typeof METODOS)[number])}
+              >
+                {METODOS.map((m) => (
+                  <option key={m} value={m}>
+                    {m === 'TRANSFERENCIA'
+                      ? 'Transferência'
+                      : m === 'MULTICAIXA'
+                        ? 'Multicaixa'
+                        : m === 'EXPRESS'
+                          ? 'Express'
+                          : m === 'DINHEIRO'
+                            ? 'Dinheiro'
+                            : 'Cheque'}
+                  </option>
+                ))}
+              </SelectNative>
+            </div>
+          </div>
+          {metodo === 'TRANSFERENCIA' && (
+            <div className="grid gap-2 rounded-lg border border-border bg-muted/30 p-3">
+              <Label htmlFor="pay-iban">IBAN do credor</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="pay-iban"
+                  value={iban}
+                  onChange={(event) => {
+                    setIban(event.target.value.toUpperCase())
+                    setLookup(null)
+                  }}
+                  maxLength={40}
+                  autoComplete="off"
+                  className="min-w-0 font-mono uppercase"
+                  required
+                />
+                <Button type="button" variant="outline" onClick={() => void verifyIban()} disabled={checkingIban || pending}>
+                  {checkingIban ? 'A verificar…' : 'Verificar'}
+                </Button>
+              </div>
+              {lookup && lookup.iban === iban.replaceAll(' ', '').toUpperCase() && (
+                <p role="status" className="text-xs text-foreground">
+                  Titular: <strong>{lookup.titular}</strong> · Banco: <strong>{lookup.banco}</strong>
+                </p>
+              )}
+              <p className="text-xs text-muted-foreground">O IBAN tem de pertencer ao credor associado a este contrato.</p>
+            </div>
+          )}
+          {metodo === 'EXPRESS' && (
+            <div className="grid gap-2 rounded-lg border border-border bg-muted/30 p-3">
+              <Label htmlFor="pay-express">Destino Multicaixa Express do credor</Label>
+              <SelectNative id="pay-express" value={express} onChange={(event) => setExpress(event.target.value)} required disabled={loadingExpress || expressAccounts.length === 0}>
+                <option value="">{loadingExpress ? 'A carregar destinos…' : 'Selecione um destino registado'}</option>
+                {expressAccounts.map((account) => account.express && (
+                  <option key={account.id} value={account.express}>{account.express} · {account.banco}</option>
+                ))}
+              </SelectNative>
+              <p className="text-xs text-muted-foreground">Use o número associado à sua conta MCX Express. O pedido ficará pendente até à confirmação do pagamento.</p>
+            </div>
+          )}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="pay-ref">Referência (opcional)</Label>
+            <Input
+              id="pay-ref"
+              value={referencia}
+              onChange={(e) => setReferencia(e.target.value)}
+              maxLength={60}
+              placeholder="N.º de transferência ou comprovativo"
+              className="h-9 bg-background"
+            />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={pending}>
+              {pending ? <Loader2Icon className="size-4 animate-spin" /> : <BanknoteIcon className="size-4" />}
+              Confirmar pagamento
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

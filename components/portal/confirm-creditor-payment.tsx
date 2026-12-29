@@ -1,0 +1,22 @@
+'use client'
+
+import { CheckIcon } from 'lucide-react'
+import { ActionButton } from '@/components/action-button'
+import { confirmCreditorPayment } from '@/app/actions/payments'
+
+export function ConfirmCreditorPayment({ id }: { id: number }) {
+  return (
+    <ActionButton
+      size="sm"
+      action={() => confirmCreditorPayment({ id })}
+      confirm={{
+        title: 'Confirmar recebimento?',
+        description: 'Confirme apenas depois de verificar que o valor entrou na sua conta. A confirmação atualiza a prestação e o saldo do contrato.',
+        confirmLabel: 'Confirmar recebimento',
+      }}
+    >
+      <CheckIcon className="size-4" />
+      Confirmar recebimento
+    </ActionButton>
+  )
+}
