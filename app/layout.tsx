@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from 'next'
-import { Inter, Sora } from 'next/font/google'
 import './globals.css'
 import { TabSession } from '@/components/auth/tab-session'
 import { ThemeProvider } from '@/components/theme-provider'
@@ -7,9 +6,6 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ensureSchema } from '@/lib/db/ensure'
 import { getSession } from '@/lib/session'
-
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' })
-const sora = Sora({ subsets: ['latin'], variable: '--font-sora', display: 'swap', weight: ['400', '500', '600', '700'] })
 
 export const metadata: Metadata = {
   title: {
@@ -38,7 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       lang="pt-AO"
       suppressHydrationWarning
       data-user={userId}
-      className={`${inter.variable} ${sora.variable} bg-background`}
+      className="bg-background"
     >
       <body className="font-sans min-h-dvh">
         <TabSession />
