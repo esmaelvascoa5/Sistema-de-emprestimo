@@ -5,12 +5,13 @@ import { eq } from 'drizzle-orm'
 import { headers } from 'next/headers'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
-import { user } from '@/lib/db/schema'
+import { municipios, user } from '@/lib/db/schema'
 import { requireUser } from '@/lib/session'
 import { ok, fail, firstIssue } from '@/lib/action-utils'
 import type { ActionResult } from '@/components/action-button'
 
 const profileSchema = z.object({
+  municipioId: z.coerce.number().int().positive('Selecione o município.'),
   name: z.string().trim().min(2, 'Indique o nome próprio.').max(60),
   sobrenome: z.string().trim().min(2, 'Indique o sobrenome.').max(90),
   telefone: z.string().trim().max(30).optional().default(''),
@@ -29,6 +30,8 @@ export async function updateOwnProfile(input: z.infer<typeof profileSchema>): Pr
   const parsed = profileSchema.safeParse(input)
   if (!parsed.success) return fail(firstIssue(parsed.error))
   const d = parsed.data
+  const [municipio] = await db.select({ id: municipios.id }).from(municipios).where(eq(municipios.id, d.municipioId))
+  if (!municipio) return fail('O município selecionado não existe.')
   await db
     .update(user)
     .set({
@@ -36,6 +39,7 @@ export async function updateOwnProfile(input: z.infer<typeof profileSchema>): Pr
       sobrenome: d.sobrenome,
       telefone: d.telefone || null,
       nif: d.nif || null,
+      municipio_id: d.municipioId,
       updatedAt: new Date(),
     })
     .where(eq(user.id, userSession.id))

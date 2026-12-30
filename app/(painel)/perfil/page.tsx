@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { requireAdmin } from '@/lib/session'
-import { firstRow } from '@/lib/queries/raw'
+import { firstRow, rows } from '@/lib/queries/raw'
 import { PageHeader } from '@/components/page-header'
 import { StatusBadge } from '@/components/status-badge'
 import { ProfileForms } from '@/components/modules/profile-forms'
@@ -10,6 +10,10 @@ export const metadata = { title: 'O meu perfil' }
 
 export default async function PerfilPage() {
   const admin = await requireAdmin()
+  const municipios = await rows<{ id: number; nome: string; provincia: string }>(sql`
+    select m.id, m.nome, p.nome as provincia from municipios m
+    join provincias p on p.id = m.provincia_id order by p.nome, m.nome
+  `)
   const extra = await firstRow<{ municipio: string | null; provincia: string | null }>(sql`
     select m.nome as municipio, p.nome as provincia
     from \`user\` u
@@ -43,7 +47,9 @@ export default async function PerfilPage() {
       </section>
 
       <ProfileForms
+        municipios={municipios}
         profile={{
+          municipioId: admin.municipio_id,
           name: admin.name,
           sobrenome: admin.sobrenome ?? '',
           email: admin.email,

@@ -7,6 +7,7 @@ import { sweetAlert as toast } from '@/components/sweet-alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { SelectNative } from '@/components/select-native'
 import { changeOwnPassword, updateOwnProfile } from '@/app/actions/profile'
 import { SignOutButton } from '@/components/auth/sign-out-button'
 import { TwoFactorSettings } from '@/components/auth/two-factor-settings'
@@ -19,13 +20,14 @@ export type ProfileData = {
   nif: string | null
 }
 
-export function ProfileForms({ profile }: { profile: ProfileData }) {
+export function ProfileForms({ profile, municipios }: { profile: ProfileData & { municipioId: number | null }; municipios: { id: number; nome: string; provincia: string }[] }) {
   const router = useRouter()
   const [form, setForm] = React.useState({
     name: profile.name,
     sobrenome: profile.sobrenome,
     telefone: profile.telefone ?? '',
     nif: profile.nif ?? '',
+    municipioId: profile.municipioId ? String(profile.municipioId) : '',
   })
   const [savingProfile, setSavingProfile] = React.useState(false)
 
@@ -36,7 +38,7 @@ export function ProfileForms({ profile }: { profile: ProfileData }) {
     e.preventDefault()
     if (savingProfile) return
     setSavingProfile(true)
-    const res = await updateOwnProfile(form)
+    const res = await updateOwnProfile({ ...form, municipioId: Number(form.municipioId) })
     setSavingProfile(false)
     if (res.ok) {
       toast.success(res.message ?? 'Perfil atualizado.')
@@ -62,6 +64,13 @@ export function ProfileForms({ profile }: { profile: ProfileData }) {
         <h2 className="font-display text-base font-semibold">Dados pessoais</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">Informação visível no registo de operações e notificações.</p>
         <div className="mt-4 grid grid-cols-1 gap-4">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="pf-municipio">Município</Label>
+            <SelectNative id="pf-municipio" required value={form.municipioId} onChange={(e) => setForm((f) => ({ ...f, municipioId: e.target.value }))}>
+              <option value="">Selecione o município</option>
+              {municipios.map((m) => <option key={m.id} value={m.id}>{m.nome} · {m.provincia}</option>)}
+            </SelectNative>
+          </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="pf-name">Nome próprio</Label>
