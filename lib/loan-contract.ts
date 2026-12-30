@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import {
   condicoesEmprestimo,
@@ -13,6 +13,8 @@ import { addMonths } from '@/lib/payments'
 import { notify, notifyAdmins } from '@/lib/action-utils'
 
 const round2 = (n: number) => Math.round(n * 100) / 100
+
+export class ProposalAlreadyResolvedError extends Error {}
 
 type Proposta = typeof propostaEmprestimo.$inferSelect
 type Pedido = typeof pedidoEmprestimo.$inferSelect
@@ -35,6 +37,29 @@ export async function createContractFromProposal(prop: Proposta, pedido: Pedido)
 
   let contratoId = 0
   await db.transaction(async (tx) => {
+    // Conditional claims: only one concurrent acceptance can move the proposal
+    // and the request out of their pending states, so a contract is created once.
+    const [proposalClaim] = await tx
+      .update(propostaEmprestimo)
+      .set({ status: 'ACEITE' })
+      .where(and(eq(propostaEmprestimo.id, prop.id), eq(propostaEmprestimo.status, 'PENDENTE')))
+    if (proposalClaim.affectedRows === 0) {
+      throw new ProposalAlreadyResolvedError('Esta proposta já não está pendente.')
+    }
+
+    const [requestClaim] = await tx
+      .update(pedidoEmprestimo)
+      .set({ status: 'APROVADO' })
+      .where(
+        and(
+          eq(pedidoEmprestimo.id, pedido.id),
+          inArray(pedidoEmprestimo.status, ['PENDENTE', 'EM_ANALISE']),
+        ),
+      )
+    if (requestClaim.affectedRows === 0) {
+      throw new ProposalAlreadyResolvedError('O pedido já não admite novas propostas.')
+    }
+
     const [cond] = await tx
       .insert(condicoesEmprestimo)
       .values({
@@ -92,11 +117,6 @@ export async function createContractFromProposal(prop: Proposta, pedido: Pedido)
       })),
     )
 
-    await tx
-      .update(propostaEmprestimo)
-      .set({ status: 'ACEITE' })
-      .where(eq(propostaEmprestimo.id, prop.id))
-
     const outras = await tx
       .select({ id: propostaEmprestimo.id, dador: propostaEmprestimo.usuarioDadorId })
       .from(propostaEmprestimo)
@@ -109,8 +129,6 @@ export async function createContractFromProposal(prop: Proposta, pedido: Pedido)
           .where(eq(propostaEmprestimo.id, outra.id))
       }
     }
-
-    await tx.update(pedidoEmprestimo).set({ status: 'APROVADO' }).where(eq(pedidoEmprestimo.id, pedido.id))
 
     await notify(
       tx,

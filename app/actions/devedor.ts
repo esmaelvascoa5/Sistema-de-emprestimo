@@ -6,7 +6,7 @@ import { db } from '@/lib/db'
 import { auditLog, banco, contaBancaria, contratoEmprestimo, parcelasEmprestimo, pedidoEmprestimo, pedidoReestruturacao, propostaEmprestimo, user } from '@/lib/db/schema'
 import { requireUser, requireDevedor } from '@/lib/session'
 import { ok, fail, firstIssue, notify, notifyAdmins, today } from '@/lib/action-utils'
-import { createContractFromProposal } from '@/lib/loan-contract'
+import { createContractFromProposal, ProposalAlreadyResolvedError } from '@/lib/loan-contract'
 import { registerInstallmentPayment } from '@/lib/loan-payment'
 import type { ActionResult } from '@/components/action-button'
 
@@ -234,15 +234,22 @@ export async function respondToOwnProposal(input: z.infer<typeof responseSchema>
   if (prop.status !== 'PENDENTE') return fail('Esta proposta já não está pendente.')
 
   if (parsed.data.decision === 'RECUSADA') {
-    await db.transaction(async (tx) => {
-      await tx.update(propostaEmprestimo).set({ status: 'RECUSADA' }).where(eq(propostaEmprestimo.id, prop.id))
+    const rejected = await db.transaction(async (tx) => {
+      const [claim] = await tx
+        .update(propostaEmprestimo)
+        .set({ status: 'RECUSADA' })
+        .where(and(eq(propostaEmprestimo.id, prop.id), eq(propostaEmprestimo.status, 'PENDENTE')))
+      if (claim.affectedRows === 0) return false
+
       await notify(
         tx,
         prop.usuarioDadorId,
         'Proposta recusada',
         `A sua proposta para o pedido n.º ${pedido.id} foi recusada pelo requerente.`,
       )
+      return true
     })
+    if (!rejected) return fail('Esta proposta já não está pendente.')
     return ok('Proposta recusada.')
   }
 
@@ -250,10 +257,16 @@ export async function respondToOwnProposal(input: z.infer<typeof responseSchema>
     return fail('O pedido já não admite novas propostas.')
   }
 
-  const { numeroContrato, valorParcela, n } = await createContractFromProposal(prop, pedido)
-  return ok(
-    `Contrato ${numeroContrato} criado com ${n} ${n === 1 ? 'parcela' : 'parcelas'} de ${valorParcela.toLocaleString('pt-PT')} Kz.`,
-  )
+  try {
+    const { numeroContrato, valorParcela, n } = await createContractFromProposal(prop, pedido)
+    return ok(
+      `Contrato ${numeroContrato} criado com ${n} ${n === 1 ? 'parcela' : 'parcelas'} de ${valorParcela.toLocaleString('pt-PT')} Kz.`,
+    )
+  } catch (error) {
+    if (error instanceof ProposalAlreadyResolvedError) return fail(error.message)
+    console.error('[devedor] Falha ao aceitar proposta:', error)
+    return fail('Não foi possível aceitar a proposta. Tente novamente.')
+  }
 }
 
 const paySchema = z.object({
