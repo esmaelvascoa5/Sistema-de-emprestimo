@@ -1,18 +1,4 @@
-const isDev = process.env.NODE_ENV !== 'production'
-
-const contentSecurityPolicy = [
-  "default-src 'self'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'self'",
-  "object-src 'none'",
-  "img-src 'self' data: blob:",
-  "font-src 'self' data:",
-  "style-src 'self' 'unsafe-inline'",
-  // 'unsafe-eval' and ws: are only needed by Turbopack HMR in development.
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
-  `connect-src 'self'${isDev ? ' ws: wss:' : ''}`,
-].join('; ')
+// The Content-Security-Policy is issued per request by proxy.ts because it carries a nonce.
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -38,7 +24,6 @@ const nextConfig = {
           { key: 'Strict-Transport-Security', value: 'max-age=63072000' },
           { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
-          { key: 'Content-Security-Policy', value: contentSecurityPolicy },
         ],
       },
     ]
