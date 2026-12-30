@@ -1,5 +1,7 @@
 pmOnFail: ignore
 
+strictDepBuilds: false
+
 minimumReleaseAgeExclude:
   - '@next/*'
   - next
@@ -8,10 +10,3 @@ allowBuilds:
   '@prisma/client': false
   better-sqlite3: false
   esbuild: true
-
-onlyBuiltDependencies:
-  - esbuild
-
-ignoredBuiltDependencies:
-  - '@prisma/client'
-  - better-sqlite3
