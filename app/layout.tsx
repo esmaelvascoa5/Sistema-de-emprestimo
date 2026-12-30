@@ -23,7 +23,9 @@ export const viewport: Viewport = {
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  await ensureSchema()
+  if (process.env.NEXT_PHASE !== 'phase-production-build') {
+    await ensureSchema()
+  }
   const session = await getSession()
   const userId = session?.user?.id ?? ''
   return (
