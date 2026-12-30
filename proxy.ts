@@ -6,6 +6,7 @@ export async function proxy(request: NextRequest) {
   if (
     !pathname.startsWith('/api/') ||
     pathname.startsWith('/api/auth') ||
+    pathname === '/api/debug-env' ||
     pathname === '/api/cron/payment-reminders'
   ) return NextResponse.next()
   const session = await sessionFromHeaders(request.headers)
