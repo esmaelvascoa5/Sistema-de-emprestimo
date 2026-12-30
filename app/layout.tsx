@@ -2,25 +2,22 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import { TabSession } from '@/components/auth/tab-session'
 import { ThemeProvider } from '@/components/theme-provider'
-import { Toaster } from '@/components/ui/sonner'
+import { SweetAlertHost } from '@/components/sweet-alert'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ensureSchema } from '@/lib/db/ensure'
 import { getSession } from '@/lib/session'
 
 export const metadata: Metadata = {
   title: {
-    default: 'Kixikila · Central de Operações',
-    template: '%s · Kixikila',
+    default: 'ESM Credix · Central de Operações',
+    template: '%s · ESM Credix',
   },
   description:
-    'Painel administrativo do sistema de crédito colaborativo Kixikila: pedidos de empréstimo, propostas, contratos, pagamentos, cobrança e análise de risco em Angola.',
+    'Painel administrativo ESM Credix para pedidos de empréstimo, propostas, contratos, pagamentos, cobrança e análise de risco em Angola.',
 }
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f7f6f1' },
-    { media: '(prefers-color-scheme: dark)', color: '#0d100f' },
-  ],
+  themeColor: '#0d100f',
   width: 'device-width',
   initialScale: 1,
 }
@@ -34,14 +31,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       lang="pt-AO"
       suppressHydrationWarning
       data-user={userId}
-      className="bg-background"
+      className="dark bg-background"
     >
       <body className="font-sans min-h-dvh">
         <TabSession />
         <ThemeProvider>
           <TooltipProvider>
             {children}
-            <Toaster position="top-right" richColors />
+            <SweetAlertHost />
           </TooltipProvider>
         </ThemeProvider>
       </body>

@@ -3,7 +3,7 @@
 import * as React from 'react'
 import { useRouter } from 'next/navigation'
 import { Building2Icon, LandmarkIcon, PencilIcon, PlusIcon } from 'lucide-react'
-import { toast } from 'sonner'
+import { sweetAlert as toast } from '@/components/sweet-alert'
 import { DataTable, type Column } from '@/components/data-table'
 import { ActionButton } from '@/components/action-button'
 import { StatusBadge } from '@/components/status-badge'
@@ -38,6 +38,7 @@ export type ContaRow = {
   id: number
   numero_conta: string
   iban: string | null
+  express: string | null
   tipo: string
   status: string
   banco_id: number
@@ -64,6 +65,7 @@ export function BanksModule({
     editing: null,
   })
   const [accountOpen, setAccountOpen] = React.useState(false)
+  const [accountEditing, setAccountEditing] = React.useState<ContaRow | null>(null)
 
   const columns: Column<ContaRow>[] = [
     {
@@ -116,6 +118,8 @@ export function BanksModule({
       header: '',
       align: 'right',
       render: (r) => (
+        <div className="flex justify-end gap-1.5">
+        <Button size="xs" variant="outline" onClick={() => { setAccountEditing(r); setAccountOpen(true) }}><PencilIcon className="size-3.5" />Editar</Button>
         <ActionButton
           size="xs"
           variant="outline"
@@ -131,6 +135,7 @@ export function BanksModule({
         >
           {r.status === 'ATIVA' ? 'Suspender' : 'Reativar'}
         </ActionButton>
+        </div>
       ),
     },
   ]
@@ -252,7 +257,7 @@ export function BanksModule({
           ]}
           pageSize={10}
           toolbarEnd={
-            <Button size="sm" onClick={() => setAccountOpen(true)}>
+            <Button size="sm" onClick={() => { setAccountEditing(null); setAccountOpen(true) }}>
               <PlusIcon className="size-4" />
               Nova conta
             </Button>
@@ -267,7 +272,7 @@ export function BanksModule({
         editing={bankDialog.editing}
         onOpenChange={(open) => setBankDialog((s) => ({ ...s, open }))}
       />
-      <AccountDialog open={accountOpen} onOpenChange={setAccountOpen} users={users} bancos={bancos} />
+      <AccountDialog open={accountOpen} onOpenChange={(open) => { setAccountOpen(open); if (!open) setAccountEditing(null) }} users={users} bancos={bancos} editing={accountEditing} />
     </>
   )
 }
@@ -350,11 +355,13 @@ function AccountDialog({
   onOpenChange,
   users,
   bancos,
+  editing,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   users: BankUserOption[]
   bancos: BancoRow[]
+  editing: ContaRow | null
 }) {
   const router = useRouter()
   const [pending, setPending] = React.useState(false)
@@ -367,18 +374,22 @@ function AccountDialog({
     tipo: 'CORRENTE',
   })
 
+  React.useEffect(() => {
+    setForm(editing ? {
+      usuarioId: editing.usuario_id,
+      bancoId: String(editing.banco_id),
+      numeroConta: editing.numero_conta,
+      iban: editing.iban ?? '',
+      express: editing?.express ?? '',
+      tipo: editing.tipo,
+    } : { usuarioId: '', bancoId: '', numeroConta: '', iban: '', express: '', tipo: 'CORRENTE' })
+  }, [editing, open])
+
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (pending) return
     setPending(true)
-    const res = await createAccount({
-      usuarioId: form.usuarioId,
-      bancoId: Number(form.bancoId),
-      numeroConta: form.numeroConta,
-      iban: form.iban,
-      express: form.express,
-      tipo: form.tipo as 'CORRENTE',
-    })
+    const res = await createAccount({ ...(editing ? { id: editing.id } : { usuarioId: form.usuarioId }), bancoId: Number(form.bancoId), numeroConta: form.numeroConta, iban: form.iban, express: form.express, tipo: form.tipo as 'CORRENTE' | 'POUPANCA' | 'SALARIO' })
     setPending(false)
     if (res.ok) {
       toast.success(res.message ?? 'Conta registada.')
@@ -398,7 +409,7 @@ function AccountDialog({
           <DialogDescription>Associe uma conta a um utilizador e a um banco parceiro.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid grid-cols-1 gap-4">
-          <div className="flex flex-col gap-1.5">
+          {!editing && <div className="flex flex-col gap-1.5">
             <Label htmlFor="c-user">Titular</Label>
             <SelectNative id="c-user" value={form.usuarioId} onChange={(e) => setForm((f) => ({ ...f, usuarioId: e.target.value }))} required>
               <option value="">Selecionar utilizador…</option>
@@ -408,7 +419,7 @@ function AccountDialog({
                 </option>
               ))}
             </SelectNative>
-          </div>
+          </div>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="c-banco">Banco</Label>

@@ -35,7 +35,7 @@ export function DevedorProposals({ rows }: { rows: PropostaDevedor[] }) {
                   <StatusBadge status={p.status} />
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Proposta para <span className="font-medium text-foreground">{p.finalidade}</span> · pedido #
+                  Proposta para <span className="font-medium text-foreground">{p.finalidade}</span> · pedido n.º
                   {String(p.pedido_emprestimo_id).padStart(4, '0')} de {formatKz(p.valor_solicitado)} · recebida a{' '}
                   {formatDate(p.data_proposta)}
                 </p>

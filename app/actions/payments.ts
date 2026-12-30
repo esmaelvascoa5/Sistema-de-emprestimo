@@ -52,17 +52,30 @@ export async function confirmPayment(input: z.infer<typeof idSchema>): Promise<A
   const parsed = idSchema.safeParse(input)
   if (!parsed.success) return fail(firstIssue(parsed.error))
 
+  try {
+    await ensureSchema()
+    await ensurePaymentTables()
+  } catch (error) {
+    console.error('[pagamentos] Falha ao preparar as tabelas:', error)
+    return fail('Não foi possível preparar as tabelas de pagamento. Verifique a ligação e tente novamente.')
+  }
+
   const [pg] = await db.select().from(pagamento).where(eq(pagamento.id, parsed.data.id))
   if (!pg) return fail('Pagamento não encontrado.')
   if (pg.status !== 'PENDENTE') return fail('Só é possível confirmar pagamentos pendentes.')
 
-  await db.transaction(async (tx) => {
-    await tx
-      .update(pagamento)
-      .set({ status: 'CONFIRMADO', dataPagamento: new Date() })
-      .where(eq(pagamento.id, pg.id))
-    await applyPaymentEffects(tx, pg.id)
-  })
+  try {
+    await db.transaction(async (tx) => {
+      await tx
+        .update(pagamento)
+        .set({ status: 'CONFIRMADO', dataPagamento: new Date() })
+        .where(eq(pagamento.id, pg.id))
+      await applyPaymentEffects(tx, pg.id)
+    })
+  } catch (error) {
+    console.error('[pagamentos] Falha ao confirmar como administrador:', error)
+    return fail('Não foi possível confirmar o pagamento. Nenhuma alteração foi concluída; verifique as tabelas de pagamentos e distribuição.')
+  }
 
   return ok('Pagamento confirmado, parcela atualizada e valores distribuídos.')
 }

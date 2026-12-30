@@ -21,6 +21,7 @@ export const user = mysqlTable('user', {
   name: varchar('name', { length: 255 }).notNull(),
   email: varchar('email', { length: 191 }).notNull().unique(),
   emailVerified: boolean('emailVerified').notNull().default(false),
+  twoFactorEnabled: boolean('twoFactorEnabled').notNull().default(false),
   image: text('image'),
   createdAt: datetime('createdAt').notNull().default(sql`CURRENT_TIMESTAMP`),
   updatedAt: datetime('updatedAt').notNull().default(sql`CURRENT_TIMESTAMP`),
@@ -28,6 +29,8 @@ export const user = mysqlTable('user', {
   telefone: varchar('telefone', { length: 100 }),
   telefone2: varchar('telefone2', { length: 100 }),
   nif: varchar('nif', { length: 100 }),
+  rendimentoMensal: amount('rendimento_mensal'),
+  despesasMensais: amount('despesas_mensais'),
   tipo: status('tipo').notNull().default('UTILIZADOR'),
   status: status().notNull().default('PENDENTE'),
   municipio_id: int('municipio_id'),
@@ -117,6 +120,7 @@ export const pedidoEmprestimo = mysqlTable('pedido_emprestimo', {
   express: varchar('express', { length: 191 }),
   iban: varchar('iban', { length: 191 }),
   bancoNome: varchar('banco_nome', { length: 191 }),
+  temParcelas: boolean('tem_parcelas').notNull().default(true),
 })
 
 export const condicoesEmprestimo = mysqlTable('condicoes_emprestimo', {
@@ -142,6 +146,7 @@ export const propostaEmprestimo = mysqlTable('proposta_emprestimo', {
   valorOferecido: amount('valor_oferecido').notNull(),
   taxaJuros: amount('taxa_juros', 7, 3).notNull(),
   quantidadeParcelas: int('quantidade_parcelas').notNull(),
+  temParcelas: boolean('tem_parcelas').notNull().default(true),
   dataPrimeiraPrestacao: date('data_primeira_prestacao', { mode: 'string' }),
   dataValidadeFinal: date('data_validade_final', { mode: 'string' }),
   periodicidade: status('periodicidade').notNull().default('MENSAL'),
@@ -170,6 +175,26 @@ export const contratoEmprestimo = mysqlTable('contrato_emprestimo', {
   express: varchar('express', { length: 191 }),
   iban: varchar('iban', { length: 191 }),
   bancoNome: varchar('banco_nome', { length: 191 }),
+})
+
+export const pedidoReestruturacao = mysqlTable('pedido_reestruturacao', {
+  id: int('id').autoincrement().primaryKey(),
+  contratoId: int('contrato_id').notNull(),
+  usuarioId: userId('usuario_id').notNull(),
+  motivo: text('motivo').notNull(),
+  estado: status('estado').notNull().default('PENDENTE'),
+  criadoEm: datetime('criado_em').notNull().default(sql`CURRENT_TIMESTAMP`),
+  resolvidoEm: datetime('resolvido_em'),
+  resposta: text('resposta'),
+})
+
+export const auditLog = mysqlTable('audit_log', {
+  id: int('id').autoincrement().primaryKey(),
+  atorId: userId('ator_id').notNull(),
+  acao: varchar('acao', { length: 100 }).notNull(),
+  entidade: varchar('entidade', { length: 100 }).notNull(),
+  entidadeId: varchar('entidade_id', { length: 191 }).notNull(),
+  criadoEm: datetime('criado_em').notNull().default(sql`CURRENT_TIMESTAMP`),
 })
 
 export const participantesEmprestimo = mysqlTable('participantes_emprestimo', {
@@ -208,6 +233,32 @@ export const pagamento = mysqlTable('pagamento', {
   express: varchar('express', { length: 191 }),
   iban: varchar('iban', { length: 191 }),
   bancoNome: varchar('banco_nome', { length: 191 }),
+  taxaPlataforma: amount('taxa_plataforma').notNull().default('0'),
+})
+
+export const pedidoExtensaoPagamento = mysqlTable('pedido_extensao_pagamento', {
+  id: int('id').autoincrement().primaryKey(),
+  contratoId: int('contrato_id').notNull(),
+  parcelaId: int('parcela_id').notNull(),
+  devedorId: userId('devedor_id').notNull(),
+  credorId: userId('credor_id').notNull(),
+  dataSolicitada: date('data_solicitada', { mode: 'string' }).notNull(),
+  motivo: text('motivo').notNull(),
+  estado: status('estado').notNull().default('PENDENTE'),
+  resposta: text('resposta'),
+  criadoEm: datetime('criado_em').notNull().default(sql`CURRENT_TIMESTAMP`),
+  resolvidoEm: datetime('resolvido_em'),
+})
+
+export const receitaPlataforma = mysqlTable('receita_plataforma', {
+  id: int('id').autoincrement().primaryKey(),
+  pagamentoId: int('pagamento_id').notNull(),
+  contratoId: int('contrato_id').notNull(),
+  percentual: amount('percentual', 7, 3).notNull(),
+  valorBruto: amount('valor_bruto').notNull(),
+  valorComissao: amount('valor_comissao').notNull(),
+  valorCredores: amount('valor_credores').notNull(),
+  criadoEm: datetime('criado_em').notNull().default(sql`CURRENT_TIMESTAMP`),
 })
 
 export const distribuicaoPagamento = mysqlTable('distribuicao_pagamento', {

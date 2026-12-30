@@ -6,6 +6,9 @@ const ADD_COLUMNS = [
   ['documento', 'numero_lido', 'varchar(191)'],
   ['documento', 'numero_confere', "varchar(40) not null default 'PENDENTE'"],
   ['user', 'telefone2', 'varchar(100)'],
+  ['user', 'twoFactorEnabled', 'boolean not null default false'],
+  ['user', 'rendimento_mensal', 'decimal(15,2) null'],
+  ['user', 'despesas_mensais', 'decimal(15,2) null'],
   ['notificacoes', 'id_parcela', 'int'],
   ['conta_bancaria', 'express', 'varchar(191)'],
   ['pedido_emprestimo', 'valor_arrecadado', "decimal(15,2) not null default 0"],
@@ -14,6 +17,8 @@ const ADD_COLUMNS = [
   ['pedido_emprestimo', 'express', 'varchar(191)'],
   ['pedido_emprestimo', 'iban', 'varchar(191)'],
   ['pedido_emprestimo', 'banco_nome', 'varchar(191)'],
+  ['pedido_emprestimo', 'tem_parcelas', 'boolean not null default true'],
+  ['proposta_emprestimo', 'tem_parcelas', 'boolean not null default true'],
   ['proposta_emprestimo', 'express', 'varchar(191)'],
   ['proposta_emprestimo', 'iban', 'varchar(191)'],
   ['proposta_emprestimo', 'banco_nome', 'varchar(191)'],
@@ -24,6 +29,7 @@ const ADD_COLUMNS = [
   ['pagamento', 'express', 'varchar(191)'],
   ['pagamento', 'iban', 'varchar(191)'],
   ['pagamento', 'banco_nome', 'varchar(191)'],
+  ['pagamento', 'taxa_plataforma', "decimal(15,2) not null default 0"],
   ['banco_emprestimo', 'usuario_id', 'varchar(191)'],
   ['banco_emprestimo', 'finalidade', 'varchar(191)'],
   ['banco_emprestimo', 'descricao', 'text'],
@@ -42,6 +48,9 @@ const FIX_COLUMNS = [
   'alter table `notificacoes` modify column `usuario_id` varchar(191) not null',
   'alter table `pedido_emprestimo` modify column `usuario_solicitante_id` varchar(191) not null',
   'alter table `pedido_emprestimo` modify column `status` varchar(40) not null default \'PENDENTE\'',
+  "alter table `contrato_emprestimo` modify column `status` varchar(40) not null default 'ATIVO'",
+  "alter table `parcelas_emprestimo` modify column `status` varchar(40) not null default 'PENDENTE'",
+  "alter table `pagamento` modify column `status` varchar(40) not null default 'PENDENTE'",
   'alter table `proposta_emprestimo` modify column `usuario_dador_id` varchar(191) not null',
   'alter table `conta_bancaria` modify column `usuario_id` varchar(191) not null',
   'alter table `contrato_emprestimo` modify column `usuario_solicitante_id` varchar(191) not null',
@@ -51,6 +60,8 @@ const FIX_COLUMNS = [
   'alter table `pagamento` modify column `usuario_dinheiro` varchar(191) null',
   'alter table `banco_emprestimo` modify column `usuario_id` varchar(191) null',
   'alter table `penalizacao` modify column `usuario_id` varchar(191) not null',
+  "alter table `penalizacao` modify column `tipo` varchar(40) not null",
+  "alter table `penalizacao` modify column `status` varchar(40) not null default 'ATIVA'",
   'alter table `account` modify column `updatedAt` timestamp(3) not null default CURRENT_TIMESTAMP(3) on update CURRENT_TIMESTAMP(3)',
   'alter table `session` modify column `updatedAt` timestamp(3) not null default CURRENT_TIMESTAMP(3) on update CURRENT_TIMESTAMP(3)',
 ] as const
@@ -159,6 +170,68 @@ async function initializeSchema() {
       criado_em datetime not null default current_timestamp
     )`)
     await createPaymentDistributionTable()
+    await connection.query(`create table if not exists pedido_extensao_pagamento (
+      id int not null auto_increment primary key,
+      contrato_id int not null,
+      parcela_id int not null,
+      devedor_id varchar(191) not null,
+      credor_id varchar(191) not null,
+      data_solicitada date not null,
+      motivo text not null,
+      estado varchar(40) not null default 'PENDENTE',
+      resposta text null,
+      criado_em datetime not null default current_timestamp,
+      resolvido_em datetime null,
+      index idx_extensao_parcela (parcela_id, estado),
+      index idx_extensao_credor (credor_id, estado)
+    )`)
+    await connection.query(`create table if not exists receita_plataforma (
+      id int not null auto_increment primary key,
+      pagamento_id int not null,
+      contrato_id int not null,
+      percentual decimal(7,3) not null,
+      valor_bruto decimal(15,2) not null,
+      valor_comissao decimal(15,2) not null,
+      valor_credores decimal(15,2) not null,
+      criado_em datetime not null default current_timestamp,
+      unique key uq_receita_pagamento (pagamento_id),
+      index idx_receita_contrato (contrato_id)
+    )`)
+    await connection.query(`create table if not exists pedido_reestruturacao (
+      id int not null auto_increment primary key,
+      contrato_id int not null,
+      usuario_id varchar(191) not null,
+      motivo text not null,
+      estado varchar(40) not null default 'PENDENTE',
+      criado_em datetime not null default current_timestamp,
+      resolvido_em datetime null,
+      resposta text null,
+      index idx_reestruturacao_contrato (contrato_id),
+      index idx_reestruturacao_usuario (usuario_id)
+    )`)
+    await connection.query(`create table if not exists audit_log (
+      id bigint not null auto_increment primary key,
+      ator_id varchar(191) not null,
+      acao varchar(100) not null,
+      entidade varchar(100) not null,
+      entidade_id varchar(191) not null,
+      criado_em datetime not null default current_timestamp,
+      index idx_audit_entity (entidade, entidade_id),
+      index idx_audit_actor (ator_id, criado_em)
+    )`)
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS \`twofactor\` (
+        \`id\` varchar(191) NOT NULL,
+        \`userId\` varchar(191) NOT NULL,
+        \`secret\` text NOT NULL,
+        \`backupCodes\` text NOT NULL,
+        \`verified\` boolean NOT NULL DEFAULT true,
+        \`failedVerificationCount\` int NOT NULL DEFAULT 0,
+        \`lockedUntil\` datetime NULL,
+        PRIMARY KEY (\`id\`),
+        UNIQUE KEY \`uq_two_factor_user\` (\`userId\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    `)
   } finally {
     try {
       if (lockAcquired) await connection.query('select release_lock(?)', ['kixikila_schema_init'])

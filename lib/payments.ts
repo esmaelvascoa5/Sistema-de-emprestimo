@@ -6,6 +6,7 @@ import {
   pagamento,
   parcelasEmprestimo,
   participantesEmprestimo,
+  receitaPlataforma,
 } from '@/lib/db/schema'
 import type { Tx } from '@/lib/action-utils'
 
@@ -23,6 +24,19 @@ export async function applyPaymentEffects(tx: Tx, pagamentoId: number) {
   if (!pg) throw new Error('Pagamento não encontrado.')
 
   const valor = Number(pg.valor)
+  const configuredPercent = Number(process.env.PLATFORM_COMMISSION_PERCENT ?? '2')
+  const percent = Number.isFinite(configuredPercent) && configuredPercent >= 0 && configuredPercent <= 20 ? configuredPercent : 2
+  const commission = round2((valor * percent) / 100)
+  const creditorNet = round2(Math.max(0, valor - commission))
+  await tx.update(pagamento).set({ taxaPlataforma: String(commission) }).where(eq(pagamento.id, pg.id))
+  await tx.insert(receitaPlataforma).values({
+    pagamentoId: pg.id,
+    contratoId: pg.contratoEmprestimoId,
+    percentual: String(percent),
+    valorBruto: String(valor),
+    valorComissao: String(commission),
+    valorCredores: String(creditorNet),
+  })
 
   if (pg.parcelaId) {
     const [parcela] = await tx
@@ -68,7 +82,7 @@ export async function applyPaymentEffects(tx: Tx, pagamentoId: number) {
       participantes.map((parte) => ({
         pagamentoId: pg.id,
         participanteEmprestimoId: parte.id,
-        valorDistribuido: String(round2((valor * Number(parte.percentualParticipacao)) / 100)),
+        valorDistribuido: String(round2((creditorNet * Number(parte.percentualParticipacao)) / 100)),
         dataDistribuicao,
         status: 'PAGO',
       })),

@@ -24,7 +24,7 @@ export default async function BancosPage() {
       order by (b.status = 'ATIVO') desc, b.nome
     `),
     rows<ContaRow>(sql`
-      select cb.id, cb.numero_conta, cb.iban, cb.tipo, cb.status, cb.banco_id, cb.usuario_id,
+      select cb.id, cb.numero_conta, cb.iban, cb.express, cb.tipo, cb.status, cb.banco_id, cb.usuario_id,
              b.nome as banco_nome, b.sigla as banco_sigla,
              concat(u.name, ' ', u.sobrenome) as titular, u.email
       from conta_bancaria cb

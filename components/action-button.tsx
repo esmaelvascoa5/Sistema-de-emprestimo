@@ -3,7 +3,7 @@
 import * as React from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2Icon } from 'lucide-react'
-import { toast } from 'sonner'
+import { sweetAlert as toast } from '@/components/sweet-alert'
 import { Button } from '@/components/ui/button'
 import {
   AlertDialog,

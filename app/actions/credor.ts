@@ -25,7 +25,8 @@ const proposalSchema = z.object({
     .number({ error: 'Indique o número de prestações.' })
     .int('Número de prestações inválido.')
     .min(1, 'Mínimo de 1 prestação.')
-    .max(60, 'Máximo de 60 prestações.'),
+    .max(3, 'Máximo de 3 prestações.'),
+  temParcelas: z.preprocess((value) => value === true || value === 1 || value === 'true' || value === '1', z.boolean()).default(true),
   periodicidade: z.enum(['MENSAL', 'QUINZENAL', 'SEMANAL']),
   dataPrimeiraPrestacao: z.string().trim().optional().default(''),
   observacao: z.string().trim().max(500, 'A observação é demasiado longa.').optional().default(''),
@@ -77,7 +78,8 @@ export async function createProposal(input: z.infer<typeof proposalSchema>): Pro
       usuarioDadorId: me.id,
       valorOferecido: String(d.valorOferecido),
       taxaJuros: String(d.taxaJuros),
-      quantidadeParcelas: d.quantidadeParcelas,
+      quantidadeParcelas: d.temParcelas ? d.quantidadeParcelas : 1,
+      temParcelas: d.temParcelas,
       dataPrimeiraPrestacao: dataPrimeira,
       dataValidadeFinal: null,
       periodicidade: d.periodicidade,
@@ -91,10 +93,10 @@ export async function createProposal(input: z.infer<typeof proposalSchema>): Pro
     db,
     pedido.usuarioSolicitanteId,
     'Nova proposta recebida',
-    `${me.name} ${me.sobrenome} apresentou uma proposta para o pedido #${pedido.id}: ${d.valorOferecido.toLocaleString('pt-PT')} Kz em ${d.quantidadeParcelas} ${d.quantidadeParcelas === 1 ? 'prestação' : 'prestações'}, a ${d.taxaJuros.toLocaleString('pt-PT')}% ao mês.`,
+    `${me.name} ${me.sobrenome} apresentou uma proposta para o pedido ${pedido.id}: ${d.valorOferecido.toLocaleString('pt-PT')} Kz em ${d.quantidadeParcelas} ${d.quantidadeParcelas === 1 ? 'prestação' : 'prestações'}, a ${d.taxaJuros.toLocaleString('pt-PT')}% ao mês.`,
   )
 
-  return ok(`Proposta #${row.id} enviada ao requerente.`)
+  return ok(`Proposta ${row.id} enviada ao requerente.`)
 }
 
 const idSchema = z.object({ id: z.coerce.number().int().positive() })
@@ -123,7 +125,7 @@ export async function withdrawProposal(input: z.infer<typeof idSchema>): Promise
         tx,
         pedido.usuarioSolicitanteId,
         'Proposta retirada',
-        `O credor retirou a proposta que tinha apresentado para o pedido #${pedido.id}.`,
+        `O credor retirou a proposta que tinha apresentado para o pedido ${pedido.id}.`,
       )
     }
   })

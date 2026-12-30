@@ -45,7 +45,7 @@ export default async function DevedorPagamentosPage() {
                 <TableRow key={p.id}>
                   <TableCell className="text-xs whitespace-nowrap">{formatDateTime(p.data_pagamento)}</TableCell>
                   <TableCell className="font-mono text-xs">{p.numero_contrato}</TableCell>
-                  <TableCell className="font-mono text-xs tabular-nums">{p.parcela ? `#${p.parcela}` : '—'}</TableCell>
+                  <TableCell className="font-mono text-xs tabular-nums">{p.parcela ? `N.º ${p.parcela}` : '—'}</TableCell>
                   <TableCell>
                     <StatusBadge status={p.metodo_pagamento} dot={false} />
                   </TableCell>

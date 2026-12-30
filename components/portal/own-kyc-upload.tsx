@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import { IdCardIcon, UploadIcon } from 'lucide-react'
-import { toast } from 'sonner'
+import { sweetAlert as toast } from '@/components/sweet-alert'
 import { uploadOwnDocumentImages } from '@/app/actions/documents'
 import { statusMeta } from '@/lib/status'
 import { StatusBadge } from '@/components/status-badge'

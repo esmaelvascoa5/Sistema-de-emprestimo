@@ -12,41 +12,17 @@ type ThemeContextValue = {
 const ThemeContext = React.createContext<ThemeContextValue | null>(null)
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = React.useState<Theme>('dark')
-  const [resolvedTheme, setResolvedTheme] = React.useState<'dark' | 'light'>('dark')
-
   React.useEffect(() => {
-    const saved = localStorage.getItem('theme')
-    const initial: Theme = saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'dark'
-    setThemeState(initial)
+    document.documentElement.classList.add('dark')
+    document.documentElement.style.colorScheme = 'dark'
   }, [])
 
-  React.useEffect(() => {
-    const media = window.matchMedia('(prefers-color-scheme: dark)')
-    const apply = (next: Theme) => {
-      const resolved = next === 'system' ? (media.matches ? 'dark' : 'light') : next
-      document.documentElement.classList.toggle('dark', resolved === 'dark')
-      document.documentElement.style.colorScheme = resolved
-      setResolvedTheme(resolved)
-    }
-    apply(theme)
-    const onSystemChange = () => apply(theme)
-    media.addEventListener('change', onSystemChange)
-    return () => media.removeEventListener('change', onSystemChange)
-  }, [theme])
-
-  const setTheme = React.useCallback((next: Theme) => {
-    localStorage.setItem('theme', next)
-    setThemeState(next)
-    const resolved = next === 'system'
-      ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-      : next
-    document.documentElement.classList.toggle('dark', resolved === 'dark')
-    document.documentElement.style.colorScheme = resolved
-    setResolvedTheme(resolved)
-  }, [])
-
-  return <ThemeContext.Provider value={{ theme, resolvedTheme, setTheme }}>{children}</ThemeContext.Provider>
+  const value: ThemeContextValue = {
+    theme: 'dark',
+    resolvedTheme: 'dark',
+    setTheme: () => undefined,
+  }
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }
 
 export function useTheme() {

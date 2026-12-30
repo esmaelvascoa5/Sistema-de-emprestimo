@@ -22,13 +22,7 @@ export default async function EntrarPage() {
   return (
     <main className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
       <section className="ledger-grid relative hidden flex-col justify-between overflow-hidden bg-ink p-12 text-ink-foreground lg:flex">
-        <div className="relative flex items-center gap-3">
-          <BrandMark size="lg" />
-          <div className="leading-none">
-            <p className="font-display text-lg font-semibold">Kixikila</p>
-            <p className="mt-1 text-[11px] tracking-widest text-ink-muted uppercase">Crédito colaborativo</p>
-          </div>
-        </div>
+        <div className="relative flex items-center"><BrandMark size="lg" /></div>
 
         <div className="relative max-w-lg">
           <p className="font-mono text-[11px] tracking-widest text-primary uppercase">Crédito colaborativo · Angola</p>
@@ -57,13 +51,7 @@ export default async function EntrarPage() {
       </section>
 
       <section className="flex flex-col justify-center px-6 py-12 sm:px-12 lg:px-16">
-        <div className="mb-10 flex items-center gap-3 lg:hidden">
-          <BrandMark />
-          <div className="leading-none">
-            <p className="font-display text-base font-semibold">Kixikila</p>
-            <p className="mt-1 text-[11px] tracking-wide text-muted-foreground uppercase">Crédito colaborativo</p>
-          </div>
-        </div>
+        <div className="mb-10 flex items-center lg:hidden"><BrandMark /></div>
         <LoginForm />
         <p className="mt-10 flex items-center gap-2 text-xs text-muted-foreground">
           <ShieldCheckIcon className="size-3.5" />

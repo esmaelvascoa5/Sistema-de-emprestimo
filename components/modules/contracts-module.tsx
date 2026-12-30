@@ -4,7 +4,7 @@ import * as React from 'react'
 import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
 import { BanknoteIcon, Loader2Icon, UsersIcon } from 'lucide-react'
-import { toast } from 'sonner'
+import { sweetAlert as toast } from '@/components/sweet-alert'
 import { DataTable, type Column } from '@/components/data-table'
 import { DetailSheet, DetailField, DetailSection } from '@/components/detail-sheet'
 import { ActionButton } from '@/components/action-button'
@@ -294,7 +294,7 @@ function ContractDetail({ row }: { row: ContratoRow }) {
                 >
                   {emAberto.map((p) => (
                     <option key={p.id} value={p.id}>
-                      #{p.numero} · vence {formatDate(p.vencimento)} · em falta{' '}
+                      N.º {p.numero} · vence {formatDate(p.vencimento)} · em falta{' '}
                       {formatKz(p.principal + p.juros + p.multa - p.pago).replace(' Kz', ' Kz')} · {statusMeta(p.status).label}
                     </option>
                   ))}
@@ -360,7 +360,7 @@ function ContractDetail({ row }: { row: ContratoRow }) {
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-border bg-muted/40 text-left text-[10px] tracking-wide text-muted-foreground uppercase">
-                  <th className="px-2.5 py-2 font-medium">#</th>
+                  <th className="px-2.5 py-2 font-medium">N.º</th>
                   <th className="px-2.5 py-2 font-medium">Vencimento</th>
                   <th className="px-2.5 py-2 text-right font-medium">Principal</th>
                   <th className="px-2.5 py-2 text-right font-medium">Juros</th>

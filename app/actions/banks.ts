@@ -52,7 +52,8 @@ export async function toggleBankStatus(input: z.infer<typeof idSchema>): Promise
 }
 
 const accountSchema = z.object({
-  usuarioId: z.string().min(1, 'Selecione o titular da conta.'),
+  id: z.coerce.number().int().positive().optional(),
+  usuarioId: z.string().min(1, 'Selecione o titular da conta.').optional(),
   bancoId: z.coerce.number().int().positive('Selecione o banco.'),
   numeroConta: z.string().trim().min(4, 'Indique o número de conta.').max(40),
   iban: z.string().trim().toUpperCase().max(40).optional().default(''),
@@ -65,6 +66,15 @@ export async function createAccount(input: z.infer<typeof accountSchema>): Promi
   const parsed = accountSchema.safeParse(input)
   if (!parsed.success) return fail(firstIssue(parsed.error))
   const d = parsed.data
+  const [selectedBank] = await db.select({ id: banco.id }).from(banco).where(and(eq(banco.id, d.bancoId), eq(banco.status, 'ATIVO')))
+  if (!selectedBank) return fail('O banco selecionado não está ativo.')
+  if (d.id) {
+    const [existing] = await db.select({ id: contaBancaria.id }).from(contaBancaria).where(eq(contaBancaria.id, d.id))
+    if (!existing) return fail('Conta bancária não encontrada.')
+    await db.update(contaBancaria).set({ bancoId: d.bancoId, numeroConta: d.numeroConta, iban: d.iban.replaceAll(' ', '') || null, express: d.express.replace(/[^+\d]/g, '') || null, tipo: d.tipo }).where(eq(contaBancaria.id, d.id))
+    return ok('Dados bancários actualizados.')
+  }
+  if (!d.usuarioId) return fail('Selecione o titular da conta.')
   await db.insert(contaBancaria).values({
     usuarioId: d.usuarioId,
     bancoId: d.bancoId,
@@ -75,6 +85,27 @@ export async function createAccount(input: z.infer<typeof accountSchema>): Promi
     status: 'ATIVA',
   })
   return ok('Conta bancária registada.')
+}
+
+const updateAccountSchema = accountSchema.omit({ usuarioId: true }).extend({ id: z.coerce.number().int().positive() })
+
+export async function updateBankAccount(input: z.infer<typeof updateAccountSchema>): Promise<ActionResult> {
+  await requireAdmin()
+  const parsed = updateAccountSchema.safeParse(input)
+  if (!parsed.success) return fail(firstIssue(parsed.error))
+  const d = parsed.data
+  const [existing] = await db.select({ id: contaBancaria.id }).from(contaBancaria).where(eq(contaBancaria.id, d.id))
+  if (!existing) return fail('Conta bancária não encontrada.')
+  const [selectedBank] = await db.select({ id: banco.id }).from(banco).where(and(eq(banco.id, d.bancoId), eq(banco.status, 'ATIVO')))
+  if (!selectedBank) return fail('O banco selecionado não está activo.')
+  await db.update(contaBancaria).set({
+    bancoId: d.bancoId,
+    numeroConta: d.numeroConta,
+    iban: d.iban.replaceAll(' ', '') || null,
+    express: d.express.replace(/[^+\d]/g, '') || null,
+    tipo: d.tipo,
+  }).where(eq(contaBancaria.id, d.id))
+  return ok('Dados bancários actualizados.')
 }
 
 const ownAccountSchema = z.object({

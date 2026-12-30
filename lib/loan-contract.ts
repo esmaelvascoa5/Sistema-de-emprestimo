@@ -19,6 +19,7 @@ type Pedido = typeof pedidoEmprestimo.$inferSelect
 
 export async function createContractFromProposal(prop: Proposta, pedido: Pedido) {
   const n = prop.quantidadeParcelas
+  if (n < 1 || n > 3) throw new Error('Um contrato não pode ter mais de 3 prestações.')
   const taxa = Number(prop.taxaJuros)
   const valor = Number(prop.valorOferecido)
   const totalJuros = round2(valor * (taxa / 100) * n)
@@ -126,7 +127,7 @@ export async function createContractFromProposal(prop: Proposta, pedido: Pedido)
     await notifyAdmins(
       tx,
       'Novo contrato criado',
-      `O contrato ${numeroContrato} foi criado para o pedido #${pedido.id}, no valor de ${valor.toLocaleString('pt-PT')} Kz.`,
+      `O contrato ${numeroContrato} foi criado para o pedido ${pedido.id}, no valor de ${valor.toLocaleString('pt-PT')} Kz.`,
     )
   })
 

@@ -1,6 +1,6 @@
 import { betterAuth } from 'better-auth'
 import { nextCookies } from 'better-auth/next-js'
-import { bearer, genericOAuth } from 'better-auth/plugins'
+import { bearer, genericOAuth, twoFactor } from 'better-auth/plugins'
 import { pool, db } from '@/lib/db'
 import { user } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
@@ -11,12 +11,28 @@ import { eq } from 'drizzle-orm'
 // The v0 preview proxy terminates TLS and forwards the request with the upstream
 // host, so the browser's Origin header carries the *.v0.build preview host.
 const V0_PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+\.(v0\.build|v0\.app|vusercontent\.net)$/i
+const DEV_AUTH_USES_HTTPS = (process.env.BETTER_AUTH_URL ?? process.env.V0_RUNTIME_URL ?? '').startsWith('https://')
 
 function requestOrigins(request?: Request): string[] {
   if (!request) return []
   const origins = new Set<string>()
   const origin = request.headers.get('origin')?.trim()
   if (origin && V0_PREVIEW_ORIGIN.test(origin)) origins.add(origin)
+  if (origin) {
+    try {
+      const parsedOrigin = new URL(origin)
+      const requestHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim()
+        ?? request.headers.get('host')?.split(',')[0]?.trim()
+      const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim()
+      if (
+        (parsedOrigin.protocol === 'http:' || parsedOrigin.protocol === 'https:') &&
+        requestHost === parsedOrigin.host &&
+        (!forwardedProto || forwardedProto === parsedOrigin.protocol.slice(0, -1))
+      ) origins.add(parsedOrigin.origin)
+    } catch {
+      // Ignore malformed origins; Better Auth will reject them.
+    }
+  }
   for (const header of ['x-forwarded-host', 'host']) {
     const host = request.headers.get(header)?.split(',')[0]?.trim()
     if (!host) continue
@@ -98,8 +114,11 @@ export const auth = betterAuth({
     updateAge: 60 * 60 * 24,
   },
   plugins: [
-    nextCookies(),
     bearer(),
+    twoFactor({
+      issuer: 'ESM Credix',
+      accountLockout: { enabled: true, maxFailedAttempts: 5, durationSeconds: 900 },
+    }),
     ...(process.env.KEYCLOAK_ISSUER && process.env.KEYCLOAK_CLIENT_ID && process.env.KEYCLOAK_CLIENT_SECRET
       ? [
           genericOAuth({
@@ -116,15 +135,19 @@ export const auth = betterAuth({
           }),
         ]
       : []),
+    nextCookies(),
   ],
-  ...(process.env.NODE_ENV === 'development'
-    ? {
-        advanced: {
+  advanced: {
+    // MySQL on Windows normalizes table names to lowercase. The auth schema
+    // checker compares model names case-sensitively even though MySQL queries do not.
+    database: { validateSchema: false },
+    ...(process.env.NODE_ENV === 'development'
+      ? {
           defaultCookieAttributes: {
-            sameSite: 'none' as const,
-            secure: true,
+            sameSite: DEV_AUTH_USES_HTTPS ? ('none' as const) : ('lax' as const),
+            secure: DEV_AUTH_USES_HTTPS,
           },
-        },
-      }
-    : {}),
+        }
+      : {}),
+  },
 })

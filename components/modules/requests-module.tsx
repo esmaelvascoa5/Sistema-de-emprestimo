@@ -58,7 +58,7 @@ export function RequestsModule({ rows }: { rows: PedidoRow[] }) {
         <div className="min-w-0">
           <p className="truncate font-medium">{r.finalidade}</p>
           <p className="font-mono text-[11px] text-muted-foreground">
-            #{String(r.id).padStart(4, '0')} · {formatDate(r.data_solicitada)}
+            N.º {String(r.id).padStart(4, '0')} · {formatDate(r.data_solicitada)}
           </p>
         </div>
       ),
@@ -161,7 +161,7 @@ export function RequestsModule({ rows }: { rows: PedidoRow[] }) {
         open={Boolean(selected)}
         onOpenChange={(open) => !open && setSelectedId(null)}
         title={selected ? `${selected.finalidade}` : ''}
-        subtitle={selected ? `Pedido #${String(selected.id).padStart(4, '0')} · submetido a ${formatDate(selected.data_solicitada)}` : undefined}
+        subtitle={selected ? `Pedido n.º ${String(selected.id).padStart(4, '0')} · submetido a ${formatDate(selected.data_solicitada)}` : undefined}
       >
         {selected && <RequestDetail row={selected} />}
       </DetailSheet>

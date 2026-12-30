@@ -16,6 +16,7 @@ import {
   LandmarkIcon,
   MapPinIcon,
   BarChart3Icon,
+  CircleDollarSignIcon,
   BellIcon,
   MenuIcon,
   SearchIcon,
@@ -25,7 +26,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { BrandLockup } from '@/components/brand-mark'
-import { ThemeToggle } from '@/components/shell/theme-toggle'
+import { RealtimeRefresh } from '@/components/shell/realtime-refresh'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import {
@@ -68,6 +69,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
       { href: '/pagamentos', label: 'Pagamentos', icon: BanknoteIcon, badge: 'pagamentos' },
       { href: '/atrasos', label: 'Cobrança', icon: AlarmClockIcon, badge: 'atrasos', tone: 'bad' },
       { href: '/penalizacoes', label: 'Penalizações', icon: GavelIcon },
+      { href: '/ganhos', label: 'Ganhos da plataforma', icon: CircleDollarSignIcon },
     ],
   },
   {
@@ -117,6 +119,7 @@ export function AppShell({
 
   return (
     <div className="min-h-dvh bg-background">
+      <RealtimeRefresh />
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar lg:flex">
         <SidebarContent counts={counts} risk={risk} isActive={isActive} />
       </aside>
@@ -149,7 +152,6 @@ export function AppShell({
           </form>
 
           <div className="ml-auto flex items-center gap-1.5">
-            <ThemeToggle />
             <Button
               variant="ghost"
               size="icon"
@@ -227,7 +229,7 @@ function SidebarContent({
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-14 items-center border-b border-sidebar-border px-4">
-        <Link href="/painel" aria-label="Kixikila — início">
+        <Link href="/painel" aria-label="ESM Credix — início">
           <BrandLockup />
         </Link>
       </div>

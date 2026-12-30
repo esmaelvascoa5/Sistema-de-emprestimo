@@ -25,6 +25,8 @@ const schema = z
       .or(z.literal(''))
       .optional()
       .default(''),
+    rendimentoMensal: z.coerce.number().finite().nonnegative().max(1_000_000_000).optional(),
+    despesasMensais: z.coerce.number().finite().nonnegative().max(1_000_000_000).optional(),
     municipio_id: z.coerce.number().int().positive('Selecione o município.'),
     documento_tipo: z.enum(['BILHETE_IDENTIDADE', 'PASSAPORTE', 'COMPROVATIVO_RENDIMENTOS'], {
       error: 'Escolha o tipo de documento.',
@@ -45,6 +47,10 @@ const schema = z
   .refine((d) => d.password === d.confirmPassword, {
     message: 'As palavras-passe não coincidem.',
     path: ['confirmPassword'],
+  })
+  .refine((d) => d.tipo !== 'DEVEDOR' || d.rendimentoMensal !== undefined, {
+    message: 'Indique o rendimento mensal para a avaliação de capacidade.',
+    path: ['rendimentoMensal'],
   })
 
 export async function registerAccount(input: z.infer<typeof schema>): Promise<ActionResult> {
@@ -85,6 +91,8 @@ export async function registerAccount(input: z.infer<typeof schema>): Promise<Ac
         emailVerified: true,
         telefone: d.telefone || null,
         nif: d.nif || null,
+        rendimentoMensal: d.rendimentoMensal === undefined ? null : String(d.rendimentoMensal),
+        despesasMensais: d.despesasMensais === undefined ? null : String(d.despesasMensais),
         tipo: d.tipo,
         status: 'PENDENTE',
         municipio_id: d.municipio_id,
@@ -108,7 +116,7 @@ export async function registerAccount(input: z.infer<typeof schema>): Promise<Ac
       await notify(
         tx,
         id,
-        'Bem-vindo à Kixikila',
+        'Bem-vindo à ESM Credix',
         d.tipo === 'DEVEDOR'
           ? 'A sua conta de devedor foi criada. Submeta o seu primeiro pedido de empréstimo para receber propostas de credores.'
           : 'A sua conta de credor foi criada. Explore os pedidos em aberto e apresente as suas propostas de financiamento.',

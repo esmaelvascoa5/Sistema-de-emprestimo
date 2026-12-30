@@ -49,7 +49,7 @@ export function CredorPropostas({ rows }: { rows: PropostaCredor[] }) {
                     </span>
                   )}
                   <span className="font-mono">
-                    Pedido #{String(p.pedido_emprestimo_id).padStart(4, '0')} · proposto a{' '}
+                    Pedido n.º {String(p.pedido_emprestimo_id).padStart(4, '0')} · proposto a{' '}
                     {formatDate(p.data_proposta)}
                   </span>
                 </p>

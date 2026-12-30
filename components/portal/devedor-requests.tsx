@@ -4,7 +4,7 @@ import * as React from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { CalendarClockIcon, FileTextIcon, HandshakeIcon, Loader2Icon, PlusIcon } from 'lucide-react'
-import { toast } from 'sonner'
+import { sweetAlert as toast } from '@/components/sweet-alert'
 import { ActionButton } from '@/components/action-button'
 import { EmptyState } from '@/components/empty-state'
 import { StatusBadge } from '@/components/status-badge'
@@ -12,18 +12,27 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { SelectNative } from '@/components/select-native'
 import { Textarea } from '@/components/ui/textarea'
 import { cancelOwnLoanRequest, createLoanRequest } from '@/app/actions/devedor'
 import { formatDate, formatKz, formatPercent } from '@/lib/format'
+import { estimateSimpleLoan } from '@/lib/loan-calculator'
 import type { PedidoPortal } from '@/lib/queries/portal'
 
 const EMPTY_FORM = {
   valorSolicitado: '',
   taxaJuros: '5',
-  quantidadeParcelas: '6',
+  quantidadeParcelas: '3',
+  temParcelas: true,
   dataLimite: '',
   finalidade: '',
   descricao: '',
+}
+
+function todayInLuanda() {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Luanda', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]))
+  return `${values.year}-${values.month}-${values.day}`
 }
 
 export function DevedorRequests({ rows }: { rows: PedidoPortal[] }) {
@@ -63,7 +72,7 @@ export function DevedorRequests({ rows }: { rows: PedidoPortal[] }) {
                       {p.numero_contrato && <StatusBadge label={`Contrato ${p.numero_contrato}`} tone="ok" />}
                     </div>
                     <p className="mt-1 font-mono text-[11px] text-muted-foreground">
-                      #{String(p.id).padStart(4, '0')} · submetido a {formatDate(p.data_solicitada)}
+                      N.º {String(p.id).padStart(4, '0')} · submetido a {formatDate(p.data_solicitada)}
                       {p.data_limite ? ` · prazo até ${formatDate(p.data_limite)}` : ''}
                     </p>
                   </div>
@@ -95,7 +104,7 @@ export function DevedorRequests({ rows }: { rows: PedidoPortal[] }) {
                   </div>
                   <div>
                     <dt className="font-mono text-[10px] tracking-widest text-muted-foreground uppercase">Prestações</dt>
-                    <dd className="mt-1 font-mono text-sm font-medium tabular-nums">{p.quantidade_parcelas}</dd>
+                    <dd className="mt-1 font-mono text-sm font-medium tabular-nums">{p.tem_parcelas ? `${p.quantidade_parcelas} prestações` : 'Pagamento único'}</dd>
                   </div>
                   <div>
                     <dt className="font-mono text-[10px] tracking-widest text-muted-foreground uppercase">Propostas</dt>
@@ -148,9 +157,8 @@ function NewRequestDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
 
   const valor = Number(form.valorSolicitado) || 0
   const taxa = Number(form.taxaJuros) || 0
-  const n = Math.max(1, Number(form.quantidadeParcelas) || 1)
-  const totalEstimado = valor * (1 + (taxa / 100) * n)
-  const parcelaEstimada = totalEstimado / n
+  const n = form.temParcelas ? Math.min(3, Math.max(1, Number(form.quantidadeParcelas) || 1)) : 1
+  const { total: totalEstimado, installment: parcelaEstimada } = estimateSimpleLoan(valor, taxa, n)
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -160,6 +168,7 @@ function NewRequestDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
       valorSolicitado: Number(form.valorSolicitado),
       taxaJuros: Number(form.taxaJuros),
       quantidadeParcelas: Number(form.quantidadeParcelas),
+      temParcelas: form.temParcelas,
       dataLimite: form.dataLimite,
       finalidade: form.finalidade,
       descricao: form.descricao,
@@ -198,7 +207,15 @@ function NewRequestDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="req-has-installments">Forma de reembolso</Label>
+            <SelectNative id="req-has-installments" value={form.temParcelas ? 'parcelas' : 'unico'} onChange={(e) => set('temParcelas', e.target.value === 'parcelas')}>
+              <option value="parcelas">Com prestações</option>
+              <option value="unico">Pagamento único</option>
+            </SelectNative>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="req-valor">Montante (Kz)</Label>
               <Input
@@ -236,7 +253,8 @@ function NewRequestDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
                 type="number"
                 inputMode="numeric"
                 min={1}
-                max={60}
+                max={3}
+                disabled={!form.temParcelas}
                 value={form.quantidadeParcelas}
                 onChange={(e) => set('quantidadeParcelas', e.target.value)}
                 required
@@ -244,7 +262,6 @@ function NewRequestDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
               />
             </div>
           </div>
-
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="req-prazo">Prazo para receber propostas (opcional)</Label>
             <Input
@@ -252,6 +269,7 @@ function NewRequestDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
               type="date"
               value={form.dataLimite}
               onChange={(e) => set('dataLimite', e.target.value)}
+              min={todayInLuanda()}
               className="h-9 bg-background"
             />
           </div>

@@ -46,7 +46,7 @@ export function ProposalsModule({ rows }: { rows: PropostaRow[] }) {
       sortValue: (r) => r.id,
       render: (r) => (
         <div>
-          <p className="font-medium">#{String(r.id).padStart(4, '0')}</p>
+          <p className="font-medium">N.º {String(r.id).padStart(4, '0')}</p>
           <p className="font-mono text-[11px] text-muted-foreground">{formatDate(r.data_proposta)}</p>
         </div>
       ),
@@ -59,7 +59,7 @@ export function ProposalsModule({ rows }: { rows: PropostaRow[] }) {
         <div className="min-w-0">
           <p className="truncate font-medium">{r.finalidade}</p>
           <p className="truncate text-xs text-muted-foreground">
-            #{String(r.pedido_emprestimo_id).padStart(4, '0')} · {fullName({ name: r.solicitante_nome, sobrenome: r.solicitante_sobrenome })}
+            Pedido n.º {String(r.pedido_emprestimo_id).padStart(4, '0')} · {fullName({ name: r.solicitante_nome, sobrenome: r.solicitante_sobrenome })}
           </p>
         </div>
       ),
@@ -128,7 +128,7 @@ export function ProposalsModule({ rows }: { rows: PropostaRow[] }) {
       <DetailSheet
         open={Boolean(selected)}
         onOpenChange={(open) => !open && setSelectedId(null)}
-        title={selected ? `Proposta #${String(selected.id).padStart(4, '0')} · ${selected.finalidade}` : ''}
+        title={selected ? `Proposta n.º ${String(selected.id).padStart(4, '0')} · ${selected.finalidade}` : ''}
         subtitle={selected ? `Apresentada a ${formatDate(selected.data_proposta)} por ${fullName({ name: selected.credor_nome, sobrenome: selected.credor_sobrenome })}` : undefined}
       >
         {selected && <ProposalDetail row={selected} />}

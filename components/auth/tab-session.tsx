@@ -6,14 +6,26 @@ const TOKEN_KEY = 'kix_token'
 
 export function publishTabToken(token: string | null) {
   if (typeof window === 'undefined') return
-  if (token) sessionStorage.setItem(TOKEN_KEY, token)
-  else sessionStorage.removeItem(TOKEN_KEY)
-  navigator.serviceWorker?.controller?.postMessage({ type: 'SET_TOKEN', token: token ?? '' })
+  try {
+    if (token) sessionStorage.setItem(TOKEN_KEY, token)
+    else sessionStorage.removeItem(TOKEN_KEY)
+  } catch {
+    // Cookie-backed sessions remain available when browser storage is blocked.
+  }
+  try {
+    navigator.serviceWorker?.controller?.postMessage({ type: 'SET_TOKEN', token: token ?? '' })
+  } catch {
+    // Service workers are unavailable on some mobile HTTP origins.
+  }
 }
 
 export function readTabToken() {
   if (typeof window === 'undefined') return ''
-  return sessionStorage.getItem(TOKEN_KEY) ?? ''
+  try {
+    return sessionStorage.getItem(TOKEN_KEY) ?? ''
+  } catch {
+    return ''
+  }
 }
 
 export function TabSession() {
@@ -49,7 +61,9 @@ export function TabSession() {
         sessionStorage.removeItem('kix_retried')
       }
     }
-    void sync()
+    void sync().catch(() => {
+      // The app can continue using its same-origin authentication cookie.
+    })
     return () => {
       cancel = true
     }

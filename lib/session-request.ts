@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { session as sessionTable, user } from '@/lib/db/schema'
+import { auth } from '@/lib/auth'
 
 function bearerToken(h: Headers) {
   const match = (h.get('authorization') ?? '').match(/^Bearer\s+(\S+)/i)
@@ -37,5 +38,10 @@ export async function sessionFromHeaders(h: Headers) {
     }
     return null
   }
-  return null
+
+  // Mobile browsers opened over a local HTTP address do not support service
+  // workers. In that case, use Better Auth's same-origin cookie session.
+  const cookieSession = await auth.api.getSession({ headers: h })
+  if (!cookieSession?.user || !cookieSession.session) return null
+  return { session: cookieSession.session, user: cookieSession.user }
 }

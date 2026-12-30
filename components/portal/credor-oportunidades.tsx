@@ -4,7 +4,7 @@ import * as React from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowRightIcon, HandshakeIcon, Loader2Icon, MapPinIcon, SendIcon } from 'lucide-react'
-import { toast } from 'sonner'
+import { sweetAlert as toast } from '@/components/sweet-alert'
 import { EmptyState } from '@/components/empty-state'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
@@ -69,19 +69,23 @@ export function CredorOportunidades({ rows }: { rows: Oportunidade[] }) {
                       </span>
                     )}
                     <span className="font-mono">
-                      #{String(p.id).padStart(4, '0')} · {formatDate(p.data_solicitada)}
+                      N.º {String(p.id).padStart(4, '0')} · {formatDate(p.data_solicitada)}
                     </span>
                   </p>
                 </div>
                 <div className="text-left sm:text-right">
                   <p className="font-mono text-sm font-semibold tabular-nums">{formatKz(p.valor_solicitado)}</p>
                   <p className="text-[11px] text-muted-foreground">
-                    {p.quantidade_parcelas}x · taxa pedida {formatPercent(p.taxa_juros, 2)}/mês
+                    {p.tem_parcelas ? `${p.quantidade_parcelas} prestações` : 'Pagamento único'} · taxa pedida {formatPercent(p.taxa_juros, 2)}/mês
                   </p>
                 </div>
               </div>
 
               {p.descricao && <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{p.descricao}</p>}
+
+              {p.rendimento_mensal != null && p.despesas_mensais != null && (
+                <AffordabilitySummary pedido={p} />
+              )}
 
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -118,6 +122,23 @@ export function CredorOportunidades({ rows }: { rows: Oportunidade[] }) {
   )
 }
 
+function AffordabilitySummary({ pedido }: { pedido: Oportunidade }) {
+  const net = Math.max(0, (pedido.rendimento_mensal ?? 0) - (pedido.despesas_mensais ?? 0))
+  const count = pedido.tem_parcelas ? pedido.quantidade_parcelas : 1
+  const total = pedido.valor_solicitado * (1 + (pedido.taxa_juros / 100) * count)
+  const installment = total / Math.max(1, count)
+  const ratio = net > 0 ? installment / net : Infinity
+  const label = ratio <= 0.3 ? 'Dentro da referência indicativa' : ratio <= 0.4 ? 'Rever com cuidado' : 'Prestação elevada face à folga declarada'
+  return (
+    <div className="mt-3 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs">
+      <p className="font-medium">Capacidade declarada pelo requerente</p>
+      <p className="mt-1 text-muted-foreground">Rendimento {formatKz(pedido.rendimento_mensal ?? 0)} · despesas {formatKz(pedido.despesas_mensais ?? 0)} · prestação estimada {formatKz(installment)}</p>
+      <p className="mt-1">{label}{Number.isFinite(ratio) ? ` (${Math.round(ratio * 100)}% da folga mensal)` : ' (folga mensal indisponível)'}</p>
+      <p className="mt-1 text-muted-foreground">Estimativa de apoio, baseada em valores declarados; não é uma decisão automática de crédito.</p>
+    </div>
+  )
+}
+
 function ProposalDialog({ pedido, onClose }: { pedido: Oportunidade; onClose: () => void }) {
   const router = useRouter()
   const [pending, setPending] = React.useState(false)
@@ -125,6 +146,7 @@ function ProposalDialog({ pedido, onClose }: { pedido: Oportunidade; onClose: ()
     valorOferecido: String(pedido.valor_solicitado),
     taxaJuros: String(pedido.taxa_juros),
     quantidadeParcelas: String(pedido.quantidade_parcelas),
+    temParcelas: pedido.tem_parcelas,
     periodicidade: 'MENSAL',
     dataPrimeiraPrestacao: '',
     observacao: '',
@@ -136,7 +158,7 @@ function ProposalDialog({ pedido, onClose }: { pedido: Oportunidade; onClose: ()
 
   const valor = Number(form.valorOferecido) || 0
   const taxa = Number(form.taxaJuros) || 0
-  const n = Math.max(1, Number(form.quantidadeParcelas) || 1)
+  const n = form.temParcelas ? Math.min(3, Math.max(1, Number(form.quantidadeParcelas) || 1)) : 1
   const total = valor * (1 + (taxa / 100) * n)
   const parcela = total / n
 
@@ -149,6 +171,7 @@ function ProposalDialog({ pedido, onClose }: { pedido: Oportunidade; onClose: ()
       valorOferecido: Number(form.valorOferecido),
       taxaJuros: Number(form.taxaJuros),
       quantidadeParcelas: Number(form.quantidadeParcelas),
+      temParcelas: form.temParcelas,
       periodicidade: form.periodicidade as 'MENSAL' | 'QUINZENAL' | 'SEMANAL',
       dataPrimeiraPrestacao: form.dataPrimeiraPrestacao,
       observacao: form.observacao,
@@ -174,7 +197,7 @@ function ProposalDialog({ pedido, onClose }: { pedido: Oportunidade; onClose: ()
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid grid-cols-1 gap-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="prop-valor">Valor a financiar (Kz)</Label>
               <Input
@@ -205,13 +228,20 @@ function ProposalDialog({ pedido, onClose }: { pedido: Oportunidade; onClose: ()
               />
             </div>
             <div className="flex flex-col gap-1.5">
+              <Label htmlFor="prop-has-installments">Forma de reembolso</Label>
+              <SelectNative id="prop-has-installments" value={form.temParcelas ? 'parcelas' : 'unico'} onChange={(e) => set('temParcelas', e.target.value === 'parcelas')}>
+                <option value="parcelas">Com prestações</option><option value="unico">Pagamento único</option>
+              </SelectNative>
+            </div>
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="prop-parcelas">Prestações</Label>
               <Input
                 id="prop-parcelas"
                 type="number"
                 inputMode="numeric"
                 min={1}
-                max={60}
+                max={3}
+                disabled={!form.temParcelas}
                 value={form.quantidadeParcelas}
                 onChange={(e) => set('quantidadeParcelas', e.target.value)}
                 required

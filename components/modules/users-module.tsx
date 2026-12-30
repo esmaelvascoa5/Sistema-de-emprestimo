@@ -16,7 +16,7 @@ import {
   Trash2Icon,
   UserCogIcon,
 } from 'lucide-react'
-import { toast } from 'sonner'
+import { sweetAlert as toast } from '@/components/sweet-alert'
 import { DataTable, type Column } from '@/components/data-table'
 import { DetailSheet, DetailField, DetailSection } from '@/components/detail-sheet'
 import { ActionButton } from '@/components/action-button'

@@ -1,17 +1,103 @@
 'use server'
 
 import { z } from 'zod'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { banco, contaBancaria, contratoEmprestimo, pedidoEmprestimo, propostaEmprestimo, user } from '@/lib/db/schema'
-import { requireDevedor } from '@/lib/session'
-import { ok, fail, firstIssue, notify, today } from '@/lib/action-utils'
+import { auditLog, banco, contaBancaria, contratoEmprestimo, parcelasEmprestimo, pedidoEmprestimo, pedidoReestruturacao, propostaEmprestimo, user } from '@/lib/db/schema'
+import { requireUser, requireDevedor } from '@/lib/session'
+import { ok, fail, firstIssue, notify, notifyAdmins, today } from '@/lib/action-utils'
 import { createContractFromProposal } from '@/lib/loan-contract'
 import { registerInstallmentPayment } from '@/lib/loan-payment'
 import type { ActionResult } from '@/components/action-button'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const idSchema = z.object({ id: z.coerce.number().int().positive() })
+
+const reestruturaSchema = z.object({
+  contratoId: z.coerce.number().int().positive(),
+  motivo: z.string().trim().min(20, 'Explique a dificuldade em pelo menos 20 caracteres.').max(1000),
+})
+
+export async function requestRestructuring(input: z.infer<typeof reestruturaSchema>): Promise<ActionResult> {
+  const me = await requireDevedor()
+  const parsed = reestruturaSchema.safeParse(input)
+  if (!parsed.success) return fail(firstIssue(parsed.error))
+  const { contratoId, motivo } = parsed.data
+
+  const [contract] = await db.select().from(contratoEmprestimo).where(
+    and(eq(contratoEmprestimo.id, contratoId), eq(contratoEmprestimo.usuarioSolicitanteId, me.id)),
+  )
+  if (!contract) return fail('Contrato não encontrado.')
+  if (contract.status !== 'ATIVO' && contract.status !== 'EM_ATRASO') {
+    return fail('Só é possível pedir reestruturação de contratos activos ou em atraso.')
+  }
+
+  const [pending] = await db.select({ id: pedidoReestruturacao.id }).from(pedidoReestruturacao).where(
+    and(eq(pedidoReestruturacao.contratoId, contratoId), sql`${pedidoReestruturacao.estado} in ('PENDENTE', 'AGUARDA_DEVEDOR', 'EM_NEGOCIACAO')`),
+  )
+  if (pending) return fail('Já existe um pedido de reestruturação pendente para este contrato.')
+
+  await db.transaction(async (tx) => {
+    await tx.insert(pedidoReestruturacao).values({ contratoId, usuarioId: me.id, motivo, estado: 'PENDENTE' })
+    await tx.update(contratoEmprestimo).set({ status: 'EM_RENEGOCIACAO' }).where(eq(contratoEmprestimo.id, contratoId))
+    await tx.insert(auditLog).values({
+      atorId: me.id, acao: 'REESTRUTURACAO_SOLICITADA', entidade: 'contrato', entidadeId: String(contratoId),
+    })
+    await notify(tx, contract.usuarioDinhId, 'Pedido de reestruturação recebido', `O devedor solicitou a revisão do contrato ${contract.numeroContrato}. Analise o pedido no painel.`)
+    await notifyAdmins(tx, 'Pedido de reestruturação', `Foi submetido um pedido para o contrato ${contract.numeroContrato}.`)
+  })
+  return ok('Pedido enviado. O credor irá analisar e responder através do sistema.')
+}
+
+const decisionSchema = z.object({
+  id: z.coerce.number().int().positive(),
+  decisao: z.enum(['ACEITE', 'PEDIR_INFO', 'RECUSADA', 'CONCLUIDA']),
+  resposta: z.string().trim().min(5).max(1000),
+})
+
+export async function decideRestructuring(input: z.infer<typeof decisionSchema>): Promise<ActionResult> {
+  const parsed = decisionSchema.safeParse(input)
+  if (!parsed.success) return fail(firstIssue(parsed.error))
+  const actor = await requireUser()
+  if (actor.tipo !== 'ADMIN' && actor.tipo !== 'CREDOR') return fail('Sem permissão para analisar pedidos.')
+  const [request] = await db.select().from(pedidoReestruturacao).where(eq(pedidoReestruturacao.id, parsed.data.id))
+  if (!request || (request.estado !== 'PENDENTE' && !(request.estado === 'EM_NEGOCIACAO' && parsed.data.decisao === 'CONCLUIDA'))) return fail('Pedido não encontrado ou já analisado.')
+  const [contract] = await db.select().from(contratoEmprestimo).where(eq(contratoEmprestimo.id, request.contratoId))
+  if (!contract) return fail('Contrato não encontrado.')
+  if (actor.tipo !== 'ADMIN' && contract.usuarioDinhId !== actor.id) return fail('Sem permissão para analisar este pedido.')
+  const estado = parsed.data.decisao === 'ACEITE' ? 'EM_NEGOCIACAO' : parsed.data.decisao === 'PEDIR_INFO' ? 'AGUARDA_DEVEDOR' : parsed.data.decisao === 'CONCLUIDA' ? 'CONCLUIDA' : 'RECUSADA'
+  const transcript = [request.resposta, `${actor.name} ${actor.sobrenome}: ${parsed.data.resposta}`].filter(Boolean).join('\n\n')
+  await db.transaction(async (tx) => {
+    await tx.update(pedidoReestruturacao).set({ estado, resposta: transcript, resolvidoEm: estado === 'RECUSADA' ? new Date() : null }).where(eq(pedidoReestruturacao.id, request.id))
+    await tx.insert(auditLog).values({ atorId: actor.id, acao: `REESTRUTURACAO_${estado}`, entidade: 'pedido_reestruturacao', entidadeId: String(request.id) })
+    if (estado === 'RECUSADA' || estado === 'CONCLUIDA') {
+      const [late] = await tx.select({ id: parcelasEmprestimo.id }).from(parcelasEmprestimo).where(and(eq(parcelasEmprestimo.contratoEmprestimoId, contract.id), eq(parcelasEmprestimo.status, 'VENCIDA')))
+      await tx.update(contratoEmprestimo).set({ status: late ? 'EM_ATRASO' : 'ATIVO' }).where(eq(contratoEmprestimo.id, contract.id))
+    }
+    await notify(tx, request.usuarioId, estado === 'EM_NEGOCIACAO' ? 'Negociação iniciada' : estado === 'AGUARDA_DEVEDOR' ? 'Credor pediu informação' : estado === 'CONCLUIDA' ? 'Negociação encerrada' : 'Pedido de reestruturação recusado', parsed.data.resposta)
+  })
+  return ok(estado === 'EM_NEGOCIACAO' ? 'Negociação iniciada. Contacte o devedor; o plano actual mantém-se até haver acordo formal.' : estado === 'AGUARDA_DEVEDOR' ? 'Pedido de informação enviado ao devedor.' : estado === 'CONCLUIDA' ? 'Negociação encerrada; estado do contrato actualizado.' : 'Pedido recusado e resposta enviada ao devedor.')
+}
+
+const restructuringReplySchema = z.object({ id: z.coerce.number().int().positive(), mensagem: z.string().trim().min(10).max(1000) })
+export async function replyRestructuring(input: z.infer<typeof restructuringReplySchema>): Promise<ActionResult> {
+  const me = await requireDevedor()
+  const parsed = restructuringReplySchema.safeParse(input)
+  if (!parsed.success) return fail(firstIssue(parsed.error))
+  const [request] = await db.select().from(pedidoReestruturacao).where(and(
+    eq(pedidoReestruturacao.id, parsed.data.id), eq(pedidoReestruturacao.usuarioId, me.id), eq(pedidoReestruturacao.estado, 'AGUARDA_DEVEDOR'),
+  ))
+  if (!request) return fail('Este pedido não está a aguardar a sua resposta.')
+  const [contract] = await db.select().from(contratoEmprestimo).where(eq(contratoEmprestimo.id, request.contratoId))
+  if (!contract) return fail('Contrato não encontrado.')
+  const transcript = [request.resposta, `Devedor: ${parsed.data.mensagem}`].filter(Boolean).join('\n\n')
+  await db.transaction(async (tx) => {
+    await tx.update(pedidoReestruturacao).set({ estado: 'PENDENTE', resposta: transcript }).where(eq(pedidoReestruturacao.id, request.id))
+    await tx.insert(auditLog).values({ atorId: me.id, acao: 'REESTRUTURACAO_RESPOSTA_DEVEDOR', entidade: 'pedido_reestruturacao', entidadeId: String(request.id) })
+    await notify(tx, contract.usuarioDinhId, 'Resposta sobre renegociação', `O devedor respondeu ao pedido de informação no contrato ${contract.numeroContrato}.`)
+  })
+  return ok('Resposta enviada ao credor.')
+}
 
 const createSchema = z.object({
   valorSolicitado: z.coerce
@@ -29,7 +115,8 @@ const createSchema = z.object({
     .number({ error: 'Indique o número de prestações.' })
     .int('Número de prestações inválido.')
     .min(1, 'Mínimo de 1 prestação.')
-    .max(60, 'Máximo de 60 prestações.'),
+    .max(3, 'Máximo de 3 prestações.'),
+  temParcelas: z.preprocess((value) => value === true || value === 1 || value === 'true' || value === '1', z.boolean()).default(true),
   dataLimite: z.string().trim().optional().default(''),
 })
 
@@ -39,8 +126,15 @@ export async function createLoanRequest(input: z.infer<typeof createSchema>): Pr
   if (!parsed.success) return fail(firstIssue(parsed.error))
   const d = parsed.data
 
+  const [openRequests] = await db.select({ total: sql<number>`count(*) + 0` }).from(pedidoEmprestimo).where(
+    and(eq(pedidoEmprestimo.usuarioSolicitanteId, me.id), sql`${pedidoEmprestimo.status} in ('PENDENTE', 'EM_ANALISE')`),
+  )
+  if (Number(openRequests?.total ?? 0) >= 3) return fail('Já tem 3 pedidos em análise. Aguarde uma resposta antes de submeter outro.')
+
   let dataLimite: string | null = null
   if (d.dataLimite) {
+    const date = new Date(`${d.dataLimite}T00:00:00.000Z`)
+    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== d.dataLimite) return fail('Data-limite inválida.')
     if (!DATE_RE.test(d.dataLimite)) return fail('Data-limite inválida.')
     if (d.dataLimite < today()) return fail('A data-limite não pode estar no passado.')
     dataLimite = d.dataLimite
@@ -56,7 +150,8 @@ export async function createLoanRequest(input: z.infer<typeof createSchema>): Pr
       taxaJuros: String(d.taxaJuros),
       dataSolicitada: today(),
       dataLimite,
-      quantidadeParcelas: d.quantidadeParcelas,
+      quantidadeParcelas: d.temParcelas ? d.quantidadeParcelas : 1,
+      temParcelas: d.temParcelas,
       status: 'PENDENTE',
     })
     .$returningId()
@@ -67,7 +162,7 @@ export async function createLoanRequest(input: z.infer<typeof createSchema>): Pr
       db,
       a.id,
       'Novo pedido de empréstimo',
-      `${me.name} ${me.sobrenome} submeteu o pedido #${row.id} no valor de ${d.valorSolicitado.toLocaleString('pt-PT')} Kz.`,
+      `${me.name} ${me.sobrenome} submeteu o pedido ${row.id} no valor de ${d.valorSolicitado.toLocaleString('pt-PT')} Kz.`,
     )
   }
   const credores = await db
@@ -79,11 +174,11 @@ export async function createLoanRequest(input: z.infer<typeof createSchema>): Pr
       db,
       credor.id,
       'Novo pedido de empréstimo',
-      `${me.name} ${me.sobrenome} publicou o pedido #${row.id} para ${d.finalidade}, no valor de ${d.valorSolicitado.toLocaleString('pt-PT')} Kz.`,
+      `${me.name} ${me.sobrenome} publicou o pedido ${row.id} para ${d.finalidade}, no valor de ${d.valorSolicitado.toLocaleString('pt-PT')} Kz.`,
     )
   }
 
-  return ok(`Pedido #${row.id} submetido. Aguarde propostas de credores.`)
+  return ok(`Pedido ${row.id} submetido. Aguarde propostas de credores.`)
 }
 
 export async function cancelOwnLoanRequest(input: z.infer<typeof idSchema>): Promise<ActionResult> {
@@ -113,7 +208,7 @@ export async function cancelOwnLoanRequest(input: z.infer<typeof idSchema>): Pro
         tx,
         p.dador,
         'Pedido cancelado',
-        `O pedido #${pedido.id} para o qual apresentou proposta foi cancelado pelo requerente.`,
+        `O pedido ${pedido.id} para o qual apresentou proposta foi cancelado pelo requerente.`,
       )
     }
   })
@@ -221,6 +316,24 @@ export async function getCreditorExpressAccounts(input: { contratoId: number }) 
     .innerJoin(banco, eq(banco.id, contaBancaria.bancoId))
     .where(and(eq(contaBancaria.usuarioId, contract.creditorId), eq(contaBancaria.status, 'ATIVA'), eq(banco.status, 'ATIVO')))
   return { ok: true as const, accounts: accounts.filter((account) => Boolean(account.express)) }
+}
+
+export async function getCreditorPaymentDestinations(input: { contratoId: number }) {
+  const me = await requireDevedor()
+  const parsed = idSchema.safeParse({ id: input.contratoId })
+  if (!parsed.success) return { ok: false as const, error: firstIssue(parsed.error) }
+  const [contract] = await db
+    .select({ creditorId: contratoEmprestimo.usuarioDinhId })
+    .from(contratoEmprestimo)
+    .where(and(eq(contratoEmprestimo.id, parsed.data.id), eq(contratoEmprestimo.usuarioSolicitanteId, me.id)))
+  if (!contract) return { ok: false as const, error: 'Contrato não encontrado.' }
+
+  const accounts = await db
+    .select({ id: contaBancaria.id, banco: banco.nome, numeroConta: contaBancaria.numeroConta, iban: contaBancaria.iban, express: contaBancaria.express })
+    .from(contaBancaria)
+    .innerJoin(banco, eq(banco.id, contaBancaria.bancoId))
+    .where(and(eq(contaBancaria.usuarioId, contract.creditorId), eq(contaBancaria.status, 'ATIVA'), eq(banco.status, 'ATIVO')))
+  return { ok: true as const, accounts }
 }
 
 export async function payOwnInstallment(input: z.infer<typeof paySchema>): Promise<ActionResult> {

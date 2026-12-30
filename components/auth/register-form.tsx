@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import { ArrowRightIcon, EyeIcon, EyeOffIcon, HandCoinsIcon, IdCardIcon, Loader2Icon, PiggyBankIcon } from 'lucide-react'
-import { toast } from 'sonner'
+import { sweetAlert as toast } from '@/components/sweet-alert'
 import { registerAccount } from '@/app/actions/register'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -35,6 +35,8 @@ export function RegisterForm({ municipios }: { municipios: Municipio[] }) {
     email: '',
     telefone: '',
     nif: '',
+    rendimentoMensal: '',
+    despesasMensais: '',
     municipio_id: '',
     documento_tipo: 'BILHETE_IDENTIDADE' as 'BILHETE_IDENTIDADE' | 'PASSAPORTE' | 'COMPROVATIVO_RENDIMENTOS',
     documento_numero: '',
@@ -69,6 +71,8 @@ export function RegisterForm({ municipios }: { municipios: Municipio[] }) {
         email: form.email,
         telefone: form.telefone,
         nif: form.nif,
+        rendimentoMensal: form.rendimentoMensal ? Number(form.rendimentoMensal) : undefined,
+        despesasMensais: form.despesasMensais ? Number(form.despesasMensais) : undefined,
         municipio_id: Number(form.municipio_id),
         documento_tipo: form.documento_tipo,
         documento_numero: form.documento_numero,
@@ -105,7 +109,7 @@ export function RegisterForm({ municipios }: { municipios: Municipio[] }) {
   return (
     <section className="rounded-2xl border border-border bg-card p-6 sm:p-8">
       <p className="font-mono text-[11px] tracking-widest text-primary uppercase">Nova conta</p>
-      <h1 className="mt-2 font-display text-2xl font-semibold text-balance sm:text-3xl">Criar conta na Kixikila</h1>
+      <h1 className="mt-2 font-display text-2xl font-semibold text-balance sm:text-3xl">Criar conta na ESM Credix</h1>
       <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
         Escolha o seu perfil. Devedores submetem pedidos de empréstimo; credores apresentam propostas de
         financiamento. Cada perfil tem um painel próprio.
@@ -172,6 +176,17 @@ export function RegisterForm({ municipios }: { municipios: Municipio[] }) {
               required
               className="h-9 bg-background"
             />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="reg-income">Rendimento mensal líquido (Kz){form.tipo === 'DEVEDOR' ? ' *' : ''}</Label>
+            <Input id="reg-income" type="number" min={0} step={100} value={form.rendimentoMensal} onChange={(e) => set('rendimentoMensal', e.target.value)} required={form.tipo === 'DEVEDOR'} className="h-9 bg-background" />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="reg-expenses">Despesas mensais essenciais (Kz)</Label>
+            <Input id="reg-expenses" type="number" min={0} step={100} value={form.despesasMensais} onChange={(e) => set('despesasMensais', e.target.value)} className="h-9 bg-background" />
           </div>
         </div>
 

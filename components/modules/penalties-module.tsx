@@ -3,7 +3,7 @@
 import * as React from 'react'
 import { useRouter } from 'next/navigation'
 import { GavelIcon, PlusIcon } from 'lucide-react'
-import { toast } from 'sonner'
+import { sweetAlert as toast } from '@/components/sweet-alert'
 import { DataTable, type Column } from '@/components/data-table'
 import { DetailSheet, DetailField, DetailSection } from '@/components/detail-sheet'
 import { ActionButton } from '@/components/action-button'
@@ -140,7 +140,7 @@ export function PenaltiesModule({
       <DetailSheet
         open={Boolean(selected)}
         onOpenChange={(open) => !open && setSelectedId(null)}
-        title={selected ? `Penalização #${selected.id}` : ''}
+        title={selected ? `Penalização n.º ${selected.id}` : ''}
         subtitle={selected ? `${fullName(selected)} · ${selected.email}` : undefined}
       >
         {selected && <PenaltyDetail row={selected} />}

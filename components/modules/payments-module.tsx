@@ -40,7 +40,7 @@ export function PaymentsModule({ rows }: { rows: PagamentoRow[] }) {
       sortValue: (r) => r.id,
       render: (r) => (
         <div>
-          <p className="font-medium">#{String(r.id).padStart(4, '0')}</p>
+          <p className="font-medium">N.º {String(r.id).padStart(4, '0')}</p>
           <p className="font-mono text-[11px] text-muted-foreground">{formatDateTime(r.data_pagamento)}</p>
         </div>
       ),
@@ -127,7 +127,7 @@ export function PaymentsModule({ rows }: { rows: PagamentoRow[] }) {
       <DetailSheet
         open={Boolean(selected)}
         onOpenChange={(open) => !open && setSelectedId(null)}
-        title={selected ? `Pagamento #${String(selected.id).padStart(4, '0')}` : ''}
+        title={selected ? `Pagamento n.º ${String(selected.id).padStart(4, '0')}` : ''}
         subtitle={selected ? `${selected.numero_contrato} · ${formatKz(selected.valor)}` : undefined}
       >
         {selected && <PaymentDetailView row={selected} onClosed={() => setSelectedId(null)} />}
@@ -156,7 +156,7 @@ function PaymentDetailView({ row, onClosed }: { row: PagamentoRow; onClosed: () 
             {formatDateTime(row.data_pagamento)}
           </DetailField>
           <DetailField label="Contrato">{row.numero_contrato}</DetailField>
-          <DetailField label="Parcela">{row.numero_parcelas ? `#${row.numero_parcelas}` : 'Sem parcela associada'}</DetailField>
+          <DetailField label="Parcela">{row.numero_parcelas ? `N.º ${row.numero_parcelas}` : 'Sem parcela associada'}</DetailField>
           <DetailField label="Devedor">{fullName(row)}</DetailField>
           <DetailField label="E-mail">{row.email}</DetailField>
           <DetailField label="Referência">{row.referencia ?? '—'}</DetailField>

@@ -3,12 +3,13 @@
 import * as React from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2Icon, SaveIcon, ShieldCheckIcon } from 'lucide-react'
-import { toast } from 'sonner'
+import { sweetAlert as toast } from '@/components/sweet-alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { changeOwnPassword, updateOwnProfile } from '@/app/actions/profile'
 import { SignOutButton } from '@/components/auth/sign-out-button'
+import { TwoFactorSettings } from '@/components/auth/two-factor-settings'
 
 export type ProfileData = {
   name: string
@@ -171,6 +172,7 @@ export function ProfileForms({ profile }: { profile: ProfileData }) {
             <SignOutButton variant="outline" />
           </div>
         </div>
+        <TwoFactorSettings />
       </div>
     </div>
   )

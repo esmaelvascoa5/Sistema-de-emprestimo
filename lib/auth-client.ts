@@ -1,9 +1,11 @@
 'use client'
 
 import { createAuthClient } from 'better-auth/react'
+import { twoFactorClient } from 'better-auth/client/plugins'
 import { publishTabToken, readTabToken } from '@/components/auth/tab-session'
 
 export const authClient = createAuthClient({
+  plugins: [twoFactorClient({ twoFactorPage: '/entrar' })],
   fetchOptions: {
     onRequest(ctx) {
       const token = readTabToken()

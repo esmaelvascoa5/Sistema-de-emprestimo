@@ -3,7 +3,7 @@
 import * as React from 'react'
 import { useRouter } from 'next/navigation'
 import { MapPinIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
-import { toast } from 'sonner'
+import { sweetAlert as toast } from '@/components/sweet-alert'
 import { DataTable, type Column } from '@/components/data-table'
 import { ActionButton } from '@/components/action-button'
 import { SelectNative } from '@/components/select-native'

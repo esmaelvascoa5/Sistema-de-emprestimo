@@ -2,16 +2,18 @@
 
 import * as React from 'react'
 import { useRouter } from 'next/navigation'
-import { BanknoteIcon, FileSignatureIcon, Loader2Icon } from 'lucide-react'
-import { toast } from 'sonner'
+import { BanknoteIcon, CalendarClockIcon, FileSignatureIcon, Loader2Icon, MessageSquareWarningIcon } from 'lucide-react'
+import { sweetAlert as toast } from '@/components/sweet-alert'
 import { EmptyState } from '@/components/empty-state'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { SelectNative } from '@/components/select-native'
-import { getCreditorExpressAccounts, lookupCreditorIban, payOwnInstallment } from '@/app/actions/devedor'
+import { getCreditorExpressAccounts, lookupCreditorIban, payOwnInstallment, requestRestructuring } from '@/app/actions/devedor'
+import { requestPaymentExtension } from '@/app/actions/extensions'
 import { formatDate, formatKz, formatPercent, fullName } from '@/lib/format'
 import type { ContratoPortal, ParcelaPortal } from '@/lib/queries/portal'
 
@@ -19,6 +21,8 @@ const METODOS = ['TRANSFERENCIA', 'MULTICAIXA', 'EXPRESS', 'DINHEIRO', 'CHEQUE']
 
 const emFalta = (p: ParcelaPortal) =>
   Math.max(0, Math.round((p.valor_principal + p.valor_juros + p.valor_multa - p.valor_pago - p.valor_pendente) * 100) / 100)
+
+const todayLuanda = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Luanda' }).format(new Date())
 
 export function DevedorContracts({
   contratos,
@@ -28,6 +32,8 @@ export function DevedorContracts({
   parcelas: ParcelaPortal[]
 }) {
   const [target, setTarget] = React.useState<{ contrato: ContratoPortal; parcela: ParcelaPortal } | null>(null)
+  const [restructureTarget, setRestructureTarget] = React.useState<ContratoPortal | null>(null)
+  const [extensionTarget, setExtensionTarget] = React.useState<ParcelaPortal | null>(null)
 
   if (contratos.length === 0) {
     return (
@@ -46,7 +52,7 @@ export function DevedorContracts({
           const pagas = doContrato.filter((p) => p.status === 'PAGA').length
           const emAberto = doContrato.filter((p) => p.status !== 'PAGA')
           const progresso = doContrato.length ? (pagas / doContrato.length) * 100 : 0
-          const podePagar = c.status === 'ATIVO' || c.status === 'EM_ATRASO'
+          const podePagar = c.status === 'ATIVO' || c.status === 'EM_ATRASO' || c.status === 'EM_RENEGOCIACAO'
 
           return (
             <li key={c.id} className="rounded-xl border border-border bg-card">
@@ -72,6 +78,12 @@ export function DevedorContracts({
                   <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
                     <div className="h-full rounded-full bg-primary" style={{ width: `${progresso}%` }} />
                   </div>
+                  {podePagar && (
+                    <Button className="mt-2" size="xs" variant="outline" onClick={() => setRestructureTarget(c)}>
+                      <MessageSquareWarningIcon className="size-3.5" />
+                      Pedir revisão do plano
+                    </Button>
+                  )}
                 </div>
               </div>
 
@@ -79,7 +91,7 @@ export function DevedorContracts({
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-left text-[11px] tracking-wide text-muted-foreground uppercase">
-                      <th className="px-5 py-2.5 font-medium">#</th>
+                      <th className="px-5 py-2.5 font-medium">N.º</th>
                       <th className="px-3 py-2.5 font-medium">Vencimento</th>
                       <th className="px-3 py-2.5 text-right font-medium">Prestação</th>
                       <th className="px-3 py-2.5 text-right font-medium">Pago</th>
@@ -103,10 +115,14 @@ export function DevedorContracts({
                           </td>
                           <td className="px-5 py-2.5 text-right">
                             {falta > 0 && p.status !== 'PAGA' && podePagar ? (
-                              <Button size="xs" variant="outline" onClick={() => setTarget({ contrato: c, parcela: p })}>
-                                <BanknoteIcon className="size-3.5" />
-                                Pagar {formatKz(falta)}
-                              </Button>
+                              <div className="flex justify-end gap-1.5">
+                                <Button size="xs" variant="outline" onClick={() => setTarget({ contrato: c, parcela: p })}>
+                                  <BanknoteIcon className="size-3.5" />Pagar {formatKz(falta)}
+                                </Button>
+                                {p.data_vencimento.slice(0, 10) <= todayLuanda() && <Button size="xs" variant="outline" onClick={() => setExtensionTarget(p)}>
+                                  <CalendarClockIcon className="size-3.5" />Pedir extensão
+                                </Button>}
+                              </div>
                             ) : p.status !== 'PAGA' && p.valor_pendente > 0 ? (
                               <span className="text-xs text-muted-foreground">A aguardar confirmação</span>
                             ) : (
@@ -144,7 +160,85 @@ export function DevedorContracts({
           onClose={() => setTarget(null)}
         />
       )}
+      {restructureTarget && (
+        <RestructuringDialog
+          key={restructureTarget.id}
+          contrato={restructureTarget}
+          onClose={() => setRestructureTarget(null)}
+        />
+      )}
+      {extensionTarget && <ExtensionDialog parcela={extensionTarget} onClose={() => setExtensionTarget(null)} />}
     </>
+  )
+}
+
+function ExtensionDialog({ parcela, onClose }: { parcela: ParcelaPortal; onClose: () => void }) {
+  const router = useRouter()
+  const [data, setData] = React.useState('')
+  const [motivo, setMotivo] = React.useState('')
+  const [pending, setPending] = React.useState(false)
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    setPending(true)
+    try {
+      const result = await requestPaymentExtension({ parcelaId: parcela.id, dataSolicitada: data, motivo })
+      if (result.ok) { toast.success(result.message); onClose(); router.refresh() } else toast.error(result.error)
+    } catch { toast.error('Não foi possível enviar o pedido de extensão.') } finally { setPending(false) }
+  }
+  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10)
+  return <Dialog open onOpenChange={(open) => !open && onClose()}><DialogContent>
+    <DialogHeader><DialogTitle>Pedir extensão do vencimento</DialogTitle><DialogDescription>O credor irá decidir se aceita a nova data. Se recusar, fica registada uma advertência.</DialogDescription></DialogHeader>
+    <form onSubmit={submit} className="space-y-4">
+      <div className="space-y-1.5"><Label htmlFor="extension-date">Nova data pretendida</Label><Input id="extension-date" type="date" min={tomorrow} required value={data} onChange={(e) => setData(e.target.value)} /></div>
+      <div className="space-y-1.5"><Label htmlFor="extension-reason">Motivo</Label><Textarea id="extension-reason" required minLength={10} maxLength={1000} rows={4} value={motivo} onChange={(e) => setMotivo(e.target.value)} /></div>
+      <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Cancelar</Button><Button type="submit" disabled={pending || motivo.trim().length < 10}>Enviar ao credor</Button></DialogFooter>
+    </form>
+  </DialogContent></Dialog>
+}
+
+function RestructuringDialog({ contrato, onClose }: { contrato: ContratoPortal; onClose: () => void }) {
+  const router = useRouter()
+  const [motivo, setMotivo] = React.useState('')
+  const [pending, setPending] = React.useState(false)
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    if (pending) return
+    setPending(true)
+    try {
+      const result = await requestRestructuring({ contratoId: contrato.id, motivo })
+      if (result.ok) {
+        toast.success(result.message ?? 'Pedido enviado.')
+        onClose()
+        router.refresh()
+      } else toast.error(result.error)
+    } catch {
+      toast.error('Não foi possível enviar o pedido. Tente novamente.')
+    } finally { setPending(false) }
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Pedir revisão do plano</DialogTitle>
+          <DialogDescription>
+            Explique a dificuldade e sugira uma data ou prestação que consiga cumprir. O pedido não altera o contrato até ser analisado e aceite.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="restructure-reason">Motivo e proposta</Label>
+            <Textarea id="restructure-reason" value={motivo} onChange={(event) => setMotivo(event.target.value)} minLength={20} maxLength={1000} required rows={5} placeholder="Descreva a situação e como poderá pagar…" />
+            <p className="text-xs text-muted-foreground">Contrato {contrato.numero_contrato} · {motivo.length}/1000</p>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>Voltar</Button>
+            <Button type="submit" disabled={pending || motivo.trim().length < 20}>
+              {pending && <Loader2Icon className="size-4 animate-spin" />}Enviar pedido
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 

@@ -21,6 +21,7 @@ export type PedidoPortal = {
   data_solicitada: string
   data_limite: string | null
   quantidade_parcelas: number
+  tem_parcelas: boolean
   status: string
   propostas: number
   propostas_pendentes: number
@@ -108,6 +109,7 @@ export type Oportunidade = {
   data_solicitada: string
   data_limite: string | null
   quantidade_parcelas: number
+  tem_parcelas: boolean
   status: string
   name: string
   sobrenome: string
@@ -116,6 +118,8 @@ export type Oportunidade = {
   propostas_pendentes: number
   minha_proposta_id: number | null
   minha_proposta_status: string | null
+  rendimento_mensal: number | null
+  despesas_mensais: number | null
 }
 
 export type PropostaCredor = {
@@ -231,11 +235,13 @@ export async function getDevedorPedidos(userId: string) {
   return rows<PedidoPortal>(sql`
     select pe.id, pe.valor_solicitado + 0.0 as valor_solicitado, pe.finalidade, pe.descricao,
            pe.taxa_juros + 0.0 as taxa_juros, pe.data_solicitada as data_solicitada,
-           pe.data_limite as data_limite, pe.quantidade_parcelas, pe.status,
+           pe.data_limite as data_limite, pe.quantidade_parcelas, pe.tem_parcelas, pe.status,
+           u.rendimento_mensal + 0.0 as rendimento_mensal, u.despesas_mensais + 0.0 as despesas_mensais,
            (select count(*) from proposta_emprestimo pr where pr.pedido_emprestimo_id = pe.id) + 0 as propostas,
            (select count(*) from proposta_emprestimo pr where pr.pedido_emprestimo_id = pe.id and pr.status = 'PENDENTE') + 0 as propostas_pendentes,
            (select c.numero_contrato from contrato_emprestimo c where c.pedido_emprestimo_id = pe.id limit 1) as numero_contrato
     from pedido_emprestimo pe
+    join \`user\` u on u.id = pe.usuario_solicitante_id
     where pe.usuario_solicitante_id = ${userId}
     order by pe.data_solicitada desc, pe.id desc
   `)
@@ -343,7 +349,8 @@ export async function getCredorOportunidades(userId: string) {
   return rows<Oportunidade>(sql`
     select pe.id, pe.valor_solicitado + 0.0 as valor_solicitado, pe.finalidade, pe.descricao,
            pe.taxa_juros + 0.0 as taxa_juros, pe.data_solicitada as data_solicitada,
-           pe.data_limite as data_limite, pe.quantidade_parcelas, pe.status,
+           pe.data_limite as data_limite, pe.quantidade_parcelas, pe.tem_parcelas, pe.status,
+           u.rendimento_mensal + 0.0 as rendimento_mensal, u.despesas_mensais + 0.0 as despesas_mensais,
            u.name, u.sobrenome, m.nome as municipio, p.nome as provincia,
            (select count(*) from proposta_emprestimo pr where pr.pedido_emprestimo_id = pe.id and pr.status = 'PENDENTE') + 0 as propostas_pendentes,
            (select pr.id

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowRightIcon, EyeIcon, EyeOffIcon, Loader2Icon, LockKeyholeIcon } from 'lucide-react'
+import { ArrowRightIcon, EyeIcon, EyeOffIcon, Loader2Icon } from 'lucide-react'
 import { signIn } from '@/lib/auth-client'
 import { readTabToken } from '@/components/auth/tab-session'
 import { Button } from '@/components/ui/button'
@@ -17,6 +17,8 @@ export function LoginForm() {
   const [error, setError] = useState<string | null>(null)
   const [registrationNotice, setRegistrationNotice] = useState(false)
   const [kycNotice, setKycNotice] = useState(false)
+  const [twoFactorCode, setTwoFactorCode] = useState('')
+  const [needsTwoFactor, setNeedsTwoFactor] = useState(false)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -29,10 +31,21 @@ export function LoginForm() {
     if (pending) return
     setError(null)
     setPending(true)
+    let timeoutId: number | undefined
     try {
-      const { error: authError } = await signIn.email({ email: email.trim(), password, rememberMe: true })
+      const { error: authError } = await Promise.race([
+        signIn.email({ email: email.trim(), password, rememberMe: true }),
+        new Promise<never>((_, reject) => {
+          timeoutId = window.setTimeout(() => reject(new Error('LOGIN_TIMEOUT')), 20000)
+        }),
+      ])
       if (authError) {
         const code = (authError as { code?: string }).code
+        if (code === 'TWO_FACTOR_REQUIRED') {
+          setNeedsTwoFactor(true)
+          setPending(false)
+          return
+        }
         setError(
           code === 'FAILED_TO_CREATE_SESSION'
             ? 'A conta aguarda aprovacao KYC/admin ou esta bloqueada. Contacte a administracao.'
@@ -59,16 +72,26 @@ export function LoginForm() {
     } catch {
       setError('Não foi possível iniciar sessão. Tente novamente.')
       setPending(false)
+    } finally {
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId)
     }
+  }
+
+  async function verifySecondFactor() {
+    if (pending || twoFactorCode.length !== 6) return
+    setPending(true)
+    const result = await (await import('@/lib/auth-client')).authClient.twoFactor.verifyTotp({ code: twoFactorCode })
+    if (result.error) {
+      setError('Código inválido ou expirado. Tente novamente.')
+      setPending(false)
+      return
+    }
+    window.location.assign('/')
   }
 
   return (
     <div className="w-full max-w-sm">
       <div className="mb-8">
-        <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-border bg-muted/50 px-3 py-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-          <LockKeyholeIcon className="size-3" />
-          Acesso restrito
-        </p>
         <h1 className="font-display text-3xl font-semibold text-balance text-foreground">
           Entrar na sua conta
         </h1>
@@ -89,6 +112,13 @@ export function LoginForm() {
             Recebemos as imagens. A conta permanece pendente até à nova validação do administrador.
           </p>
         )}
+        {needsTwoFactor ? (
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="login-totp">Código da aplicação autenticadora</Label>
+            <Input id="login-totp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={twoFactorCode} onChange={(e) => setTwoFactorCode(e.target.value.replace(/\D/g, ''))} />
+            <Button type="button" onClick={() => void verifySecondFactor()} disabled={pending || twoFactorCode.length !== 6}>{pending ? 'A verificar…' : 'Verificar código'}</Button>
+          </div>
+        ) : <>
         <div className="flex flex-col gap-2">
           <Label htmlFor="email">E-mail</Label>
           <Input
@@ -104,6 +134,7 @@ export function LoginForm() {
             className="h-10 bg-background"
           />
         </div>
+        </>}
 
         <div className="flex flex-col gap-2">
           <Label htmlFor="password">Palavra-passe</Label>
@@ -137,11 +168,11 @@ export function LoginForm() {
           </p>
         )}
 
-        <Button type="submit" size="lg" className="h-10 w-full text-sm" disabled={pending}>
+        {!needsTwoFactor && <Button type="submit" size="lg" className="h-10 w-full text-sm" disabled={pending}>
           {pending ? <Loader2Icon className="size-4 animate-spin" /> : null}
           {pending ? 'A autenticar…' : 'Iniciar sessão'}
           {!pending && <ArrowRightIcon className="size-4" />}
-        </Button>
+        </Button>}
       </form>
 
       <p className="mt-6 text-sm text-muted-foreground">

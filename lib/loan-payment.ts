@@ -76,7 +76,7 @@ export async function registerInstallmentPayment(input: {
     await notifyAdmins(
       tx,
       'Pagamento por confirmar',
-      `Foi submetido um pagamento de ${valor.toLocaleString('pt-PT')} Kz na parcela #${parcela.numeroParcelas} do contrato ${contrato.numeroContrato}.`,
+      `Foi submetido um pagamento de ${valor.toLocaleString('pt-PT')} Kz na parcela ${parcela.numeroParcelas} do contrato ${contrato.numeroContrato}.`,
     )
   })
 

@@ -26,6 +26,9 @@ const M: Record<string, StatusMeta> = {
   SUSPENSA: { label: 'Suspensa', tone: 'bad' },
   // contracts & installments
   EM_ATRASO: { label: 'Em atraso', tone: 'bad' },
+  EM_RENEGOCIACAO: { label: 'Em renegociação', tone: 'warn' },
+  EM_NEGOCIACAO: { label: 'Em negociação', tone: 'warn' },
+  AGUARDA_DEVEDOR: { label: 'A aguardar devedor', tone: 'neutral' },
   VENCIDA: { label: 'Vencida', tone: 'bad' },
   PAGA: { label: 'Paga', tone: 'ok' },
   PARCIAL: { label: 'Parcial', tone: 'warn' },

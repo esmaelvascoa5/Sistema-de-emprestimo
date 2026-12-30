@@ -166,7 +166,7 @@ export default async function DevedorHomePage() {
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium">{p.finalidade}</p>
                       <p className="font-mono text-[11px] text-muted-foreground">
-                        #{String(p.id).padStart(4, '0')} · {formatDate(p.data_solicitada)} · {formatKz(p.valor_solicitado)}
+                        N.º {String(p.id).padStart(4, '0')} · {formatDate(p.data_solicitada)} · {formatKz(p.valor_solicitado)}
                       </p>
                     </div>
                     <StatusBadge status={p.status} />

@@ -10,17 +10,19 @@ import {
   FileSignatureIcon,
   BanknoteIcon,
   BellIcon,
+  MessageSquareWarningIcon,
   MenuIcon,
   LogOutIcon,
   UserRoundIcon,
   LandmarkIcon,
+  CalendarClockIcon,
   ChevronDownIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { BrandLockup } from '@/components/brand-mark'
+import { RealtimeRefresh } from '@/components/shell/realtime-refresh'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
-import { ThemeToggle } from '@/components/shell/theme-toggle'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -77,6 +79,8 @@ const NAV: Record<PortalRole, { title: string; items: NavItem[] }[]> = {
         { href: '/credor/pedidos', label: 'Oportunidades', icon: LandmarkIcon },
         { href: '/credor/propostas', label: 'As minhas propostas', icon: HandshakeIcon, badge: 'propostas' },
         { href: '/credor/contratos', label: 'Investimentos', icon: FileSignatureIcon },
+        { href: '/credor/reestruturacoes', label: 'Reestruturações', icon: MessageSquareWarningIcon },
+        { href: '/credor/extensoes', label: 'Extensões de vencimento', icon: CalendarClockIcon },
         { href: '/credor/pagamentos', label: 'Pagamentos recebidos', icon: BanknoteIcon },
         { href: '/credor/relatorios', label: 'Relatórios', icon: FileTextIcon },
       ],
@@ -134,6 +138,7 @@ export function PortalShell({
 
   return (
     <div className="min-h-dvh bg-background">
+      <RealtimeRefresh />
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar lg:flex">
         <SidebarContent role={role} counts={counts} isActive={isActive} />
       </aside>
@@ -159,7 +164,6 @@ export function PortalShell({
           </p>
 
           <div className="ml-auto flex items-center gap-1.5">
-            <ThemeToggle />
             <Button
               variant="ghost"
               size="icon"
@@ -245,7 +249,7 @@ function SidebarContent({
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-14 items-center border-b border-sidebar-border px-4">
-        <Link href={home} aria-label="Kixikila — início">
+        <Link href={home} aria-label="ESM Credix — início">
           <BrandLockup />
         </Link>
       </div>

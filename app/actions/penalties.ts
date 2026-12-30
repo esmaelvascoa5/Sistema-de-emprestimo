@@ -5,6 +5,7 @@ import { and, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { penalizacao, session, user } from '@/lib/db/schema'
 import { requireAdmin } from '@/lib/session'
+import { ensureSchema } from '@/lib/db/ensure'
 import { ok, fail, firstIssue, notify } from '@/lib/action-utils'
 import { PENALIZACAO_STATUS, PENALIZACAO_TIPOS } from '@/lib/status'
 import type { ActionResult } from '@/components/action-button'
@@ -19,6 +20,7 @@ const createSchema = z.object({
 
 export async function createPenalty(input: z.infer<typeof createSchema>): Promise<ActionResult> {
   await requireAdmin()
+  await ensureSchema()
   const parsed = createSchema.safeParse(input)
   if (!parsed.success) return fail(firstIssue(parsed.error))
   const data = parsed.data

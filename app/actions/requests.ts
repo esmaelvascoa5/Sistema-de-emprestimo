@@ -8,6 +8,7 @@ import { requireAdmin } from '@/lib/session'
 import { ok, fail, firstIssue, notify, today } from '@/lib/action-utils'
 import { PEDIDO_STATUS } from '@/lib/status'
 import type { ActionResult } from '@/components/action-button'
+import { estimateSimpleLoan } from '@/lib/loan-calculator'
 
 const schema = z.object({
   id: z.coerce.number().int().positive(),
@@ -46,7 +47,7 @@ export async function updateRequestStatus(input: z.infer<typeof schema>): Promis
         const n = pedido.quantidadeParcelas
         const taxa = Number(pedido.taxaJuros)
         const valor = Number(pedido.valorSolicitado)
-        const parcela = Math.round(((valor * (1 + (taxa / 100) * n)) / n) * 100) / 100
+        const { installment: parcela } = estimateSimpleLoan(valor, taxa, n)
         const inicio = new Date()
         inicio.setDate(inicio.getDate() + 30)
         const venc = new Date(inicio)
