@@ -12,6 +12,9 @@ const nextConfig = {
       bodySizeLimit: '11mb',
     },
   },
+  outputFileTracingIncludes: {
+    '/*': ['./certs/**'],
+  },
 }
 
 export default nextConfig
