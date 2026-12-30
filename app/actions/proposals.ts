@@ -1,11 +1,11 @@
 'use server'
 
 import { z } from 'zod'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { pedidoEmprestimo, propostaEmprestimo } from '@/lib/db/schema'
 import { requireAdmin } from '@/lib/session'
-import { createContractFromProposal } from '@/lib/loan-contract'
+import { createContractFromProposal, ProposalAlreadyResolvedError } from '@/lib/loan-contract'
 import { ok, fail, firstIssue, notify } from '@/lib/action-utils'
 import type { ActionResult } from '@/components/action-button'
 
@@ -20,15 +20,22 @@ export async function rejectProposal(input: z.infer<typeof idSchema>): Promise<A
   if (!prop) return fail('Proposta não encontrada.')
   if (prop.status !== 'PENDENTE') return fail('Apenas propostas pendentes podem ser recusadas.')
 
-  await db.transaction(async (tx) => {
-    await tx.update(propostaEmprestimo).set({ status: 'RECUSADA' }).where(eq(propostaEmprestimo.id, prop.id))
+  const rejected = await db.transaction(async (tx) => {
+    const [claim] = await tx
+      .update(propostaEmprestimo)
+      .set({ status: 'RECUSADA' })
+      .where(and(eq(propostaEmprestimo.id, prop.id), eq(propostaEmprestimo.status, 'PENDENTE')))
+    if (claim.affectedRows === 0) return false
+
     await notify(
       tx,
       prop.usuarioDadorId,
       'Proposta recusada',
       `A sua proposta para o pedido n.º ${prop.pedidoEmprestimoId} não foi aceite pela administração.`,
     )
+    return true
   })
+  if (!rejected) return fail('Apenas propostas pendentes podem ser recusadas.')
   return ok('Proposta recusada.')
 }
 
@@ -47,7 +54,12 @@ export async function acceptProposal(input: z.infer<typeof idSchema>): Promise<A
     return fail('O pedido associado já não admite novas propostas.')
   }
 
-  const { numeroContrato, valorParcela, n } = await createContractFromProposal(prop, pedido)
-
-  return ok(`Contrato ${numeroContrato} criado com ${n} ${n === 1 ? 'parcela' : 'parcelas'} de ${valorParcela.toLocaleString('pt-PT')} Kz.`)
+  try {
+    const { numeroContrato, valorParcela, n } = await createContractFromProposal(prop, pedido)
+    return ok(`Contrato ${numeroContrato} criado com ${n} ${n === 1 ? 'parcela' : 'parcelas'} de ${valorParcela.toLocaleString('pt-PT')} Kz.`)
+  } catch (error) {
+    if (error instanceof ProposalAlreadyResolvedError) return fail(error.message)
+    console.error('[proposals] Falha ao aceitar proposta:', error)
+    return fail('Não foi possível aceitar a proposta. Tente novamente.')
+  }
 }

@@ -3,7 +3,8 @@ import { createPool } from 'mysql2/promise'
 import { readFileSync } from 'node:fs'
 import * as schema from './schema'
 
-const databaseUrl = process.env.DATABASE_URL
+// Env dashboards sometimes store the value with its surrounding quotes still attached.
+const databaseUrl = (process.env.DATABASE_URL ?? '').trim().replace(/^["']+|["']+$/g, '')
 if (!databaseUrl) {
   throw new Error('DATABASE_URL is required. Set it to your MySQL connection URL.')
 }
@@ -14,6 +15,10 @@ if (parsedUrl.protocol !== 'mysql:') {
 }
 
 const sslCaPath = process.env.MYSQL_SSL_CA
+const isLoopbackHost = ['localhost', '127.0.0.1', '::1'].includes(parsedUrl.hostname)
+// Managed MySQL providers (TiDB, PlanetScale, Aiven) reject unencrypted connections,
+// so TLS is on by default for remote hosts. Local servers can use ?ssl=false to opt out.
+const useTls = !isLoopbackHost && parsedUrl.searchParams.get('ssl') !== 'false'
 
 export const pool = createPool({
   host: parsedUrl.hostname,
@@ -25,8 +30,8 @@ export const pool = createPool({
   allowPublicKeyRetrieval:
     process.env.NODE_ENV === 'development' &&
     process.env.MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL === 'true',
-  ...(sslCaPath
-    ? { ssl: { ca: readFileSync(sslCaPath), rejectUnauthorized: true } }
+  ...(useTls
+    ? { ssl: sslCaPath ? { ca: readFileSync(sslCaPath), rejectUnauthorized: true } : { rejectUnauthorized: true } }
     : {}),
 })
 
