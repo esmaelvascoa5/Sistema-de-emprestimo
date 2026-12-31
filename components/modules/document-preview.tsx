@@ -3,6 +3,18 @@
 import * as React from 'react'
 import { Button } from '@/components/ui/button'
 
+async function documentMime(blob: Blob, declared: string) {
+  if (declared.startsWith('image/') || declared === 'application/pdf') return declared
+  if (declared !== 'application/octet-stream' && declared !== '') return null
+  const bytes = new Uint8Array(await blob.slice(0, 12).arrayBuffer())
+  const matches = (...prefix: number[]) => prefix.every((byte, index) => bytes[index] === byte)
+  if (matches(0x25, 0x50, 0x44, 0x46, 0x2d)) return 'application/pdf'
+  if (matches(0xff, 0xd8, 0xff)) return 'image/jpeg'
+  if (matches(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png'
+  if (matches(0x52, 0x49, 0x46, 0x46) && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP') return 'image/webp'
+  return null
+}
+
 function useDocumentFile(src: string, enabled: boolean) {
   const [file, setFile] = React.useState<{ url: string; type: string } | null>(null)
   const [error, setError] = React.useState(false)
@@ -16,13 +28,13 @@ function useDocumentFile(src: string, enabled: boolean) {
     void (async () => {
       try {
         const response = await fetch(src, { signal: controller.signal })
-        const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() ?? ''
-        if (!response.ok || response.redirected || !(type.startsWith('image/') || type === 'application/pdf')) {
-          throw new Error('Documento indisponível')
-        }
+        const declared = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() ?? ''
+        if (!response.ok) throw new Error('Documento indisponível')
         const blob = await response.blob()
+        const type = await documentMime(blob, declared)
+        if (!type) throw new Error('Formato de documento indisponível')
         if (controller.signal.aborted) return
-        url = URL.createObjectURL(blob)
+        url = URL.createObjectURL(blob.type === type ? blob : new Blob([blob], { type }))
         setFile({ url, type })
       } catch {
         if (!controller.signal.aborted) setError(true)

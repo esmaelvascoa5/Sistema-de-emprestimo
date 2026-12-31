@@ -10,7 +10,7 @@ export async function hasActiveLoanPenalty(userId: string) {
     eq(penalizacao.status, 'ATIVA'),
     sql`${penalizacao.dataInicio} <= ${currentDate}`,
     sql`(${penalizacao.dataFim} is null or ${penalizacao.dataFim} >= ${currentDate})`,
-    sql`(${penalizacao.dataFim} is not null or ${penalizacao.tipo} in ('SUSPENSAO', 'BLOQUEIO_TEMPORARIO'))`,
+    sql`(${penalizacao.dataFim} is not null or ${penalizacao.tipo} in ('ADVERTENCIA', 'SUSPENSAO', 'BLOQUEIO_TEMPORARIO'))`,
   )).limit(1)
   return Boolean(penalty)
 }
