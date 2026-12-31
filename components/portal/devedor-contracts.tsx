@@ -12,12 +12,12 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { SelectNative } from '@/components/select-native'
-import { getCreditorExpressAccounts, lookupCreditorIban, payOwnInstallment, requestRestructuring } from '@/app/actions/devedor'
+import { getCreditorExpressAccounts, lookupCreditorIban, lookupInternalCreditorIban, payOwnInstallment, requestRestructuring } from '@/app/actions/devedor'
 import { quotePaymentExtension, requestPaymentExtension } from '@/app/actions/extensions'
 import { formatDate, formatKz, formatPercent, fullName } from '@/lib/format'
 import type { ContratoPortal, ParcelaPortal } from '@/lib/queries/portal'
 
-const METODOS = ['TRANSFERENCIA', 'MULTICAIXA', 'EXPRESS', 'DINHEIRO', 'CHEQUE'] as const
+const METODOS = ['INTERNO', 'TRANSFERENCIA', 'MULTICAIXA', 'EXPRESS', 'DINHEIRO', 'CHEQUE'] as const
 
 const emFalta = (p: ParcelaPortal) =>
   Math.max(0, Math.round((p.valor_principal + p.valor_juros + p.valor_multa - p.valor_pago - p.valor_pendente) * 100) / 100)
@@ -288,7 +288,7 @@ function PayDialog({
   const router = useRouter()
   const falta = emFalta(parcela)
   const [valor, setValor] = React.useState(String(falta))
-  const [metodo, setMetodo] = React.useState<(typeof METODOS)[number]>('TRANSFERENCIA')
+  const [metodo, setMetodo] = React.useState<(typeof METODOS)[number]>('INTERNO')
   const [iban, setIban] = React.useState('')
   const verification = React.useRef(0)
   const [express, setExpress] = React.useState('')
@@ -306,7 +306,8 @@ function PayDialog({
     setCheckingIban(true)
     setLookup(null)
     try {
-      const result = await lookupCreditorIban({ contratoId: contrato.id, iban: normalized })
+      const lookupAccount = metodo === 'INTERNO' ? lookupInternalCreditorIban : lookupCreditorIban
+      const result = await lookupAccount({ contratoId: contrato.id, iban: normalized })
       if (attempt !== verification.current) return
       if (result.ok) setLookup({ iban: normalized, titular: result.titular, banco: result.banco })
       else toast.error(result.error)
@@ -346,7 +347,7 @@ function PayDialog({
     e.preventDefault()
     if (pending) return
     const normalizedIban = iban.replaceAll(' ', '').toUpperCase()
-    if (metodo === 'TRANSFERENCIA' && lookup?.iban !== normalizedIban) {
+    if ((metodo === 'INTERNO' || metodo === 'TRANSFERENCIA') && lookup?.iban !== normalizedIban) {
       toast.error('Verifique primeiro o IBAN do credor.')
       return
     }
@@ -361,7 +362,7 @@ function PayDialog({
         parcelaId: parcela.id,
         valor: Number(valor),
         metodo,
-        iban: metodo === 'TRANSFERENCIA' ? normalizedIban : '',
+        iban: metodo === 'TRANSFERENCIA' || metodo === 'INTERNO' ? normalizedIban : '',
         express: metodo === 'EXPRESS' ? express : '',
         referencia,
       })
@@ -412,11 +413,16 @@ function PayDialog({
               <SelectNative
                 id="pay-metodo"
                 value={metodo}
-                onChange={(e) => setMetodo(e.target.value as (typeof METODOS)[number])}
+                onChange={(e) => {
+                  verification.current += 1
+                  setCheckingIban(false)
+                  setLookup(null)
+                  setMetodo(e.target.value as (typeof METODOS)[number])
+                }}
               >
                 {METODOS.map((m) => (
                   <option key={m} value={m}>
-                    {m === 'TRANSFERENCIA'
+                    {m === 'INTERNO' ? 'Pagamento interno' : m === 'TRANSFERENCIA'
                       ? 'Transferência'
                       : m === 'MULTICAIXA'
                         ? 'Multicaixa'
@@ -430,7 +436,7 @@ function PayDialog({
               </SelectNative>
             </div>
           </div>
-          {metodo === 'TRANSFERENCIA' && (
+          {(metodo === 'TRANSFERENCIA' || metodo === 'INTERNO') && (
             <div className="grid gap-2 rounded-lg border border-border bg-muted/30 p-3">
               <Label htmlFor="pay-iban">IBAN do credor</Label>
               <Input id="pay-iban" value={iban} placeholder="AO..." autoComplete="off" maxLength={35} required
@@ -449,7 +455,7 @@ function PayDialog({
                 </p>
               )}
               <p className="text-xs text-muted-foreground">O IBAN tem de pertencer ao credor associado a este contrato.</p>
-              <p className="text-xs text-muted-foreground">Efetue a transferência no seu banco e registe a referência aqui. O credor confirma a receção no sistema.</p>
+              <p className="text-xs text-muted-foreground">{metodo === 'INTERNO' ? 'O credor confirma o registo interno. Nenhum banco será movimentado.' : 'Efetue a transferência no seu banco e registe a referência aqui. O credor confirma a receção no sistema.'}</p>
             </div>
           )}
           {metodo === 'EXPRESS' && (
@@ -480,9 +486,9 @@ function PayDialog({
             <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={pending || (metodo === 'TRANSFERENCIA' && (checkingIban || !lookup || lookup.iban !== iban.replace(/\s/g, '').toUpperCase()))}>
+            <Button type="submit" disabled={pending || ((metodo === 'TRANSFERENCIA' || metodo === 'INTERNO') && (checkingIban || !lookup || lookup.iban !== iban.replace(/\s/g, '').toUpperCase()))}>
               {pending ? <Loader2Icon className="size-4 animate-spin" /> : <BanknoteIcon className="size-4" />}
-              Registar pagamento efetuado
+              {metodo === 'INTERNO' ? 'Enviar para confirmação' : 'Registar pagamento efetuado'}
             </Button>
           </DialogFooter>
         </form>

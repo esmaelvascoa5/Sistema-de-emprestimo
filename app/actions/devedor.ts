@@ -284,7 +284,7 @@ const paySchema = z.object({
   contratoId: z.coerce.number().int().positive(),
   parcelaId: z.coerce.number().int().positive(),
   valor: z.coerce.number().positive('O valor do pagamento deve ser superior a zero.'),
-  metodo: z.enum(['TRANSFERENCIA', 'MULTICAIXA', 'EXPRESS', 'DINHEIRO', 'CHEQUE']),
+  metodo: z.enum(['INTERNO', 'TRANSFERENCIA', 'MULTICAIXA', 'EXPRESS', 'DINHEIRO', 'CHEQUE']),
   iban: z.string().trim().max(40).optional().default(''),
   express: z.string().trim().max(40).optional().default(''),
   referencia: z.string().trim().max(60).optional().default(''),
@@ -294,6 +294,25 @@ const ibanLookupSchema = z.object({
   contratoId: z.coerce.number().int().positive(),
   iban: z.string().trim().min(10).max(40),
 })
+
+// Internal accounts are identified by their registered reference. This lookup
+// does not represent verification by a bank.
+export async function lookupInternalCreditorIban(input: z.infer<typeof ibanLookupSchema>) {
+  const me = await requireDevedor()
+  const parsed = ibanLookupSchema.safeParse(input)
+  if (!parsed.success) return { ok: false as const, error: firstIssue(parsed.error) }
+  const normalized = parsed.data.iban.replace(/\s/g, '').toUpperCase()
+  const [account] = await db.select({ titular: user.name, sobrenome: user.sobrenome, banco: banco.nome })
+    .from(contaBancaria)
+    .innerJoin(user, eq(user.id, contaBancaria.usuarioId))
+    .innerJoin(contratoEmprestimo, eq(contratoEmprestimo.usuarioDinhId, contaBancaria.usuarioId))
+    .innerJoin(banco, eq(banco.id, contaBancaria.bancoId))
+    .where(and(eq(contratoEmprestimo.id, parsed.data.contratoId), eq(contratoEmprestimo.usuarioSolicitanteId, me.id),
+      sql`upper(replace(${contaBancaria.iban}, ' ', '')) = ${normalized}`,
+      sql`${contaBancaria.status} in ('ATIVA', 'SIMULADA')`)).limit(1)
+  if (!account) return { ok: false as const, error: 'Esta referência não pertence a uma conta interna disponível do credor deste contrato.' }
+  return { ok: true as const, titular: `${account.titular} ${account.sobrenome}`.trim(), banco: account.banco }
+}
 
 export async function lookupCreditorIban(input: z.infer<typeof ibanLookupSchema>) {
   const me = await requireDevedor()
@@ -382,6 +401,12 @@ export async function payOwnInstallment(input: z.infer<typeof paySchema>): Promi
 
   let iban = ''
   let bancoNome = ''
+  if (data.metodo === 'INTERNO') {
+    iban = data.iban.replace(/\s/g, '').toUpperCase()
+    const lookup = await lookupInternalCreditorIban({ contratoId: contrato.id, iban })
+    if (!lookup.ok) return fail(lookup.error)
+    bancoNome = lookup.banco
+  }
   if (data.metodo === 'TRANSFERENCIA') {
     iban = data.iban.replace(/\s/g, '').toUpperCase()
     if (!iban) return fail('Indique o IBAN do credor para confirmar a transferência.')
