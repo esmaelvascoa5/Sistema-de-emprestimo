@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { SelectNative } from '@/components/select-native'
-import { getCreditorExpressAccounts, getCreditorPaymentDestinations, lookupCreditorIban, payOwnInstallment, requestRestructuring } from '@/app/actions/devedor'
+import { getCreditorExpressAccounts, lookupCreditorIban, payOwnInstallment, requestRestructuring } from '@/app/actions/devedor'
 import { quotePaymentExtension, requestPaymentExtension } from '@/app/actions/extensions'
 import { formatDate, formatKz, formatPercent, fullName } from '@/lib/format'
 import type { ContratoPortal, ParcelaPortal } from '@/lib/queries/portal'
@@ -289,9 +289,8 @@ function PayDialog({
   const falta = emFalta(parcela)
   const [valor, setValor] = React.useState(String(falta))
   const [metodo, setMetodo] = React.useState<(typeof METODOS)[number]>('TRANSFERENCIA')
-  const [iban, setIban] = React.useState(contrato.iban_credor ?? '')
-  const [destinos, setDestinos] = React.useState<{ id: number; banco: string; iban: string | null }[]>([])
-  const [loadingDestinos, setLoadingDestinos] = React.useState(false)
+  const [iban, setIban] = React.useState('')
+  const verification = React.useRef(0)
   const [express, setExpress] = React.useState('')
   const [expressAccounts, setExpressAccounts] = React.useState<{ id: number; express: string | null; banco: string }[]>([])
   const [loadingExpress, setLoadingExpress] = React.useState(false)
@@ -300,34 +299,23 @@ function PayDialog({
   const [referencia, setReferencia] = React.useState('')
   const [pending, setPending] = React.useState(false)
 
-  React.useEffect(() => {
-    if (metodo !== 'TRANSFERENCIA') return
-    let active = true
-    setLoadingDestinos(true)
-    void getCreditorPaymentDestinations({ contratoId: contrato.id }).then((result) => {
-      if (!active) return
-      if (!result.ok) { setDestinos([]); setIban(''); return }
-      const accounts = result.accounts.filter((account) => Boolean(account.iban?.trim()))
-      setDestinos(accounts)
-      setIban((current) => accounts.some((account) => account.iban === current) ? current : accounts[0]?.iban ?? '')
-    }).catch(() => { if (active) { setDestinos([]); setIban(''); toast.error('Não foi possível carregar as contas do credor.') } })
-      .finally(() => { if (active) setLoadingDestinos(false) })
-    return () => { active = false }
-  }, [metodo, contrato.id])
-
-  React.useEffect(() => {
-    if (metodo !== 'TRANSFERENCIA' || !iban) { setLookup(null); return }
-    let active = true
+  async function verifyIban() {
     const normalized = iban.replace(/\s/g, '').toUpperCase()
-    setLookup(null)
+    if (!normalized) { toast.error('Indique o IBAN do credor.'); return }
+    const attempt = ++verification.current
     setCheckingIban(true)
-    void lookupCreditorIban({ contratoId: contrato.id, iban: normalized }).then((result) => {
-      if (active && result.ok) setLookup({ iban: normalized, titular: result.titular, banco: result.banco })
-      else if (active && !result.ok) toast.error(result.error)
-    }).catch(() => { if (active) toast.error('Não foi possível verificar o IBAN.') })
-      .finally(() => { if (active) setCheckingIban(false) })
-    return () => { active = false }
-  }, [metodo, contrato.id, iban])
+    setLookup(null)
+    try {
+      const result = await lookupCreditorIban({ contratoId: contrato.id, iban: normalized })
+      if (attempt !== verification.current) return
+      if (result.ok) setLookup({ iban: normalized, titular: result.titular, banco: result.banco })
+      else toast.error(result.error)
+    } catch {
+      if (attempt === verification.current) toast.error('Não foi possível verificar o IBAN.')
+    } finally {
+      if (attempt === verification.current) setCheckingIban(false)
+    }
+  }
 
   React.useEffect(() => {
     if (metodo !== 'EXPRESS') return
@@ -445,10 +433,15 @@ function PayDialog({
           {metodo === 'TRANSFERENCIA' && (
             <div className="grid gap-2 rounded-lg border border-border bg-muted/30 p-3">
               <Label htmlFor="pay-iban">IBAN do credor</Label>
-              <SelectNative id="pay-iban" value={iban} onChange={(event) => setIban(event.target.value)} required disabled={loadingDestinos || destinos.length === 0}>
-                <option value="">{loadingDestinos ? 'A carregar contas...' : 'Selecione uma conta do credor'}</option>
-                {destinos.map((conta) => conta.iban && <option key={conta.id} value={conta.iban}>{conta.banco} - {conta.iban}</option>)}
-              </SelectNative>
+              <Input id="pay-iban" value={iban} onChange={(event) => {
+                verification.current += 1
+                setCheckingIban(false)
+                setLookup(null)
+                setIban(event.target.value.toUpperCase())
+              }} placeholder="AO..." maxLength={35} autoComplete="off" required />
+              <Button type="button" variant="outline" onClick={() => void verifyIban()} disabled={!iban.trim() || checkingIban || pending}>
+                {checkingIban ? 'A verificar...' : 'Verificar conta'}
+              </Button>
               {lookup && lookup.iban === iban.replaceAll(' ', '').toUpperCase() && (
                 <p role="status" className="text-xs text-foreground">
                   Titular: <strong>{lookup.titular}</strong> · Banco: <strong>{lookup.banco}</strong>
