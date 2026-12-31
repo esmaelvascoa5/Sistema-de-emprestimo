@@ -1,6 +1,27 @@
 import { pool } from '@/lib/db'
 
 let pending: Promise<void> | null = null
+let paymentMethodPending: Promise<void> | null = null
+
+export function ensurePaymentMethodColumn() {
+  if (!paymentMethodPending) {
+    paymentMethodPending = (async () => {
+      const [columns] = (await pool.query(
+        `select data_type, character_maximum_length from information_schema.columns
+         where table_schema = database() and table_name = 'pagamento' and column_name = 'metodo_pagamento'`,
+      )) as [Array<{ DATA_TYPE?: string; data_type?: string; CHARACTER_MAXIMUM_LENGTH?: number; character_maximum_length?: number }>, unknown]
+      const column = columns[0]
+      const type = column?.DATA_TYPE ?? column?.data_type
+      const length = Number(column?.CHARACTER_MAXIMUM_LENGTH ?? column?.character_maximum_length ?? 0)
+      if (!column) {
+        await pool.query("alter table pagamento add column metodo_pagamento varchar(40) not null default 'TRANSFERENCIA'")
+      } else if (type !== 'varchar' || length < 40) {
+        await pool.query("alter table pagamento modify column metodo_pagamento varchar(40) not null default 'TRANSFERENCIA'")
+      }
+    })().catch((error) => { paymentMethodPending = null; throw error })
+  }
+  return paymentMethodPending
+}
 
 const ADD_COLUMNS = [
   ['documento', 'numero_lido', 'varchar(191)'],

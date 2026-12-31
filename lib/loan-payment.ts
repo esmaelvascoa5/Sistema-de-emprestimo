@@ -1,5 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
+import { ensurePaymentMethodColumn } from '@/lib/db/ensure'
 import { contratoEmprestimo, pagamento, parcelasEmprestimo } from '@/lib/db/schema'
 import { notify, notifyAdmins } from '@/lib/action-utils'
 import type { ActionResult } from '@/components/action-button'
@@ -19,6 +20,7 @@ export async function registerInstallmentPayment(input: {
   referencia: string
 }): Promise<ActionResult> {
   const { contrato, parcelaId, valor, metodo, referencia } = input
+  await ensurePaymentMethodColumn()
 
   if (contrato.status === 'CANCELADO' || contrato.status === 'INCOBRAVEL') {
     return { ok: false, error: 'Não é possível registar pagamentos num contrato cancelado ou incobrável.' }

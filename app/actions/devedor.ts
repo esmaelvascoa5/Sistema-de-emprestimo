@@ -443,7 +443,9 @@ export async function payOwnInstallment(input: z.infer<typeof paySchema>): Promi
       referencia: data.referencia || `DEV-${Date.now()}`,
     })
   } catch (error) {
-    console.error('[devedor] Falha ao registar pagamento:', error)
-    return fail('Não foi possível registar o pagamento. Verifique a base de dados e tente novamente.')
+    const failure = error as { code?: string; cause?: { code?: string } }
+    const code = failure.cause?.code ?? failure.code ?? 'UNKNOWN'
+    console.error('[devedor] Falha ao registar pagamento:', code)
+    return fail(`Não foi possível registar o pagamento. Código: ${code}.`)
   }
 }
