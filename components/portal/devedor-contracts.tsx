@@ -67,18 +67,6 @@ export function DevedorContracts({
                     {formatKz(c.valor_emprestimo)} a {formatPercent(c.taxa_juros, 2)}/mês em {c.quantidade_parcelas}{' '}
                     {c.quantidade_parcelas === 1 ? 'prestação' : 'prestações'} de {formatKz(c.valor_parcela)}
                   </p>
-                  <div className="mt-3 grid gap-1 rounded-lg border p-3 text-sm">
-                    <p className="font-medium">Dados de pagamento do credor</p>
-                    <p>Banco: {c.banco_credor || 'Não registado'}</p>
-                    <p className="break-all">IBAN: {c.iban_credor || 'Não registado'}</p>
-                    <p>Multicaixa Express: {c.express_credor || 'Não registado'}</p>
-                    {(c.ultimo_iban_pagamento || c.ultimo_express_pagamento) && <div className="mt-2 border-t pt-2 text-xs text-muted-foreground">
-                      <p>Destino do último pagamento registado</p>
-                      {c.ultimo_iban_pagamento && <p className="break-all">IBAN: {c.ultimo_iban_pagamento}</p>}
-                      {c.ultimo_express_pagamento && <p>Express: {c.ultimo_express_pagamento}</p>}
-                    </div>}
-                    {!c.iban_credor && !c.express_credor && <p className="text-xs text-muted-foreground">O credor precisa de registar uma conta emitida pelo banco.</p>}
-                  </div>
                 </div>
                 <div className="min-w-44 text-left sm:text-right">
                   <p className="text-xs text-muted-foreground">
@@ -98,6 +86,37 @@ export function DevedorContracts({
                   )}
                 </div>
               </div>
+
+              {(() => {
+                const ibanAtual = c.iban_credor?.trim()
+                const ibanAnterior = c.ultimo_iban_pagamento?.trim()
+                const expressAtual = c.express_credor?.trim()
+                const expressAnterior = c.ultimo_express_pagamento?.trim()
+                const dados = [
+                  ...(ibanAtual ? [{ label: 'IBAN do credor', value: ibanAtual, iban: true }] : []),
+                  ...(ibanAnterior && ibanAnterior.replace(/\s/g, '').toUpperCase() !== ibanAtual?.replace(/\s/g, '').toUpperCase()
+                    ? [{ label: 'IBAN do último pagamento', value: ibanAnterior, iban: true }] : []),
+                  ...(expressAtual ? [{ label: 'Multicaixa Express', value: expressAtual, iban: false }] : []),
+                  ...(expressAnterior && expressAnterior !== expressAtual
+                    ? [{ label: 'Express do último pagamento', value: expressAnterior, iban: false }] : []),
+                ]
+                if (!dados.length) return null
+                return (
+                  <section className="px-5 py-4">
+                    <h3 className="text-sm font-semibold">Dados de pagamento</h3>
+                    <dl className="mt-3 grid gap-x-8 gap-y-3 sm:grid-cols-2">
+                      {dados.map(({ label, value, iban }) => (
+                        <div key={label} className="min-w-0">
+                          <dt className="text-xs text-muted-foreground">{label}</dt>
+                          <dd className="mt-1 break-words font-mono text-sm font-medium tabular-nums">
+                            {iban ? value.replace(/\s/g, '').toUpperCase().replace(/(.{4})/g, '$1 ').trim() : value}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </section>
+                )
+              })()}
 
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
