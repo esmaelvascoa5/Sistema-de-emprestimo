@@ -1,6 +1,7 @@
 'use client'
 
 import * as React from 'react'
+import { installmentDates } from '@/lib/installment-schedule'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowRightIcon, HandshakeIcon, Loader2Icon, MapPinIcon, SendIcon } from 'lucide-react'
@@ -159,6 +160,7 @@ function ProposalDialog({ pedido, onClose }: { pedido: Oportunidade; onClose: ()
   const valor = Number(form.valorOferecido) || 0
   const taxa = Number(form.taxaJuros) || 0
   const n = form.temParcelas ? Math.min(3, Math.max(1, Number(form.quantidadeParcelas) || 1)) : 1
+  const dates = installmentDates(form.dataPrimeiraPrestacao, n, form.periodicidade)
   const total = valor * (1 + (taxa / 100) * n)
   const parcela = total / n
 
@@ -266,10 +268,11 @@ function ProposalDialog({ pedido, onClose }: { pedido: Oportunidade; onClose: ()
               </SelectNative>
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="prop-primeira">Primeira prestação (opcional)</Label>
+              <Label htmlFor="prop-primeira">Primeira prestação </Label>
               <Input
                 id="prop-primeira"
                 type="date"
+                required
                 min={todayInLuanda()}
                 value={form.dataPrimeiraPrestacao}
                 onChange={(e) => set('dataPrimeiraPrestacao', e.target.value)}
@@ -277,6 +280,17 @@ function ProposalDialog({ pedido, onClose }: { pedido: Oportunidade; onClose: ()
               />
             </div>
           </div>
+
+          {dates.length > 0 && (
+            <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
+              <p className="font-medium">Calendário das prestações</p>
+              <ol className="mt-2 space-y-1 text-muted-foreground">
+                {dates.map((date, index) => (
+                  <li key={date}>{index + 1}.ª prestação — {date.split('-').reverse().join('/')}</li>
+                ))}
+              </ol>
+            </div>
+          )}
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="prop-obs">Observação (opcional)</Label>

@@ -9,7 +9,7 @@ import {
   pedidoEmprestimo,
   propostaEmprestimo,
 } from '@/lib/db/schema'
-import { addMonths } from '@/lib/payments'
+import { installmentDates } from '@/lib/installment-schedule'
 import { notify, notifyAdmins } from '@/lib/action-utils'
 
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -28,8 +28,11 @@ export async function createContractFromProposal(prop: Proposta, pedido: Pedido)
   const jurosParc = round2(totalJuros / n)
   const valorParcela = round2(totalDevido / n)
 
-  const inicio = prop.dataPrimeiraPrestacao ? new Date(prop.dataPrimeiraPrestacao) : addMonths(new Date(), 1)
-  const vencimentoFinal = addMonths(inicio, n - 1)
+  const today = new Date().toISOString().slice(0, 10)
+  const firstDate = prop.dataPrimeiraPrestacao || installmentDates(today, 2, 'MENSAL')[1]
+  const dates = installmentDates(firstDate, n, prop.periodicidade || 'MENSAL')
+  if (dates.length !== n) throw new Error('Data da primeira prestação inválida.')
+  const vencimentoFinal = new Date(`${dates[n - 1]}T00:00:00.000Z`)
   const ano = new Date().getFullYear()
   const numeroContrato = `KX-${ano}-${randomUUID().replaceAll('-', '').slice(0, 6).toUpperCase()}`
 
@@ -45,7 +48,7 @@ export async function createContractFromProposal(prop: Proposta, pedido: Pedido)
         quantidadeParcelas: n,
         periodicidade: prop.periodicidade || 'MENSAL',
         valorParcela: String(valorParcela),
-        dataInicio: inicio.toISOString().slice(0, 10),
+        dataInicio: dates[0],
         dataVencimento: vencimentoFinal.toISOString().slice(0, 10),
         multaAtraso: String(round2(valor * 0.02)),
         taxaAtraso: '0.5',
@@ -87,7 +90,7 @@ export async function createContractFromProposal(prop: Proposta, pedido: Pedido)
         valorJuros: String(jurosParc),
         valorMulta: '0',
         valorPago: '0',
-        dataVencimento: addMonths(inicio, i),
+        dataVencimento: new Date(`${dates[i]}T00:00:00.000Z`),
         status: 'PENDENTE',
       })),
     )

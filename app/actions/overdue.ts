@@ -16,6 +16,27 @@ const statusSchema = z.object({
 
 const reminderSchema = z.object({ parcelaId: z.coerce.number().int().positive() })
 
+export async function manageOverdueInstallment(input: { parcelaId: number; status: string }): Promise<ActionResult> {
+  await requireAdmin()
+  const parsed = z.object({ parcelaId: z.coerce.number().int().positive(), status: z.enum(['ABERTO', 'NEGOCIADO', 'REGULARIZADO']) }).safeParse(input)
+  if (!parsed.success) return fail(firstIssue(parsed.error))
+  const [item] = await db.select({ parcela: parcelasEmprestimo, contrato: contratoEmprestimo })
+    .from(parcelasEmprestimo).innerJoin(contratoEmprestimo, eq(contratoEmprestimo.id, parcelasEmprestimo.contratoEmprestimoId))
+    .where(eq(parcelasEmprestimo.id, parsed.data.parcelaId))
+  if (!item) return fail('Prestação não encontrada.')
+  const due = item.parcela.dataVencimento.toISOString().slice(0, 10)
+  const amount = Math.max(0, Number(item.parcela.valorPrincipal) + Number(item.parcela.valorJuros) + Number(item.parcela.valorMulta) - Number(item.parcela.valorPago))
+  if (due >= today() || amount <= 0 || item.parcela.status === 'PAGA') return fail('Esta prestação não tem atraso em aberto.')
+  if (parsed.data.status === 'REGULARIZADO') return fail('Confirme o pagamento da prestação para regularizar o atraso.')
+  const [existing] = await db.select({ id: atrasoEmprestimo.id }).from(atrasoEmprestimo)
+    .where(and(eq(atrasoEmprestimo.parcelaId, item.parcela.id), sql`${atrasoEmprestimo.status} in ('ABERTO', 'NEGOCIADO')`)).limit(1)
+  if (existing) return updateOverdueStatus({ id: existing.id, status: parsed.data.status })
+  const days = Math.max(1, Math.floor((Date.parse(today()) - Date.parse(due)) / 86400000))
+  const [created] = await db.insert(atrasoEmprestimo).values({ contratoEmprestimoId: item.contrato.id, parcelaId: item.parcela.id, dataInicioAtraso: due, diasAtraso: days, valorAtraso: String(amount), multa: item.parcela.valorMulta, status: 'ABERTO' }).$returningId()
+  await db.update(contratoEmprestimo).set({ status: 'EM_ATRASO' }).where(eq(contratoEmprestimo.id, item.contrato.id))
+  return updateOverdueStatus({ id: created.id, status: parsed.data.status })
+}
+
 export async function sendOverdueReminder(input: z.infer<typeof reminderSchema>): Promise<ActionResult> {
   await requireAdmin()
   const parsed = reminderSchema.safeParse(input)
@@ -66,6 +87,11 @@ export async function updateOverdueStatus(input: z.infer<typeof statusSchema>): 
   if (!atraso) return fail('Registo de atraso não encontrado.')
   if (atraso.status === status) return ok('O registo já se encontra nesse estado.')
   if (atraso.status === 'REGULARIZADO') return fail('Um atraso regularizado não pode ser reaberto.')
+
+  if (status === 'REGULARIZADO') {
+    const [paid] = await db.select({ status: parcelasEmprestimo.status }).from(parcelasEmprestimo).where(eq(parcelasEmprestimo.id, atraso.parcelaId))
+    if (paid?.status !== 'PAGA') return fail('Confirme primeiro o pagamento da prestação.')
+  }
 
   const [contrato] = await db
     .select()

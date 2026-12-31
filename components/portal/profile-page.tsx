@@ -1,7 +1,8 @@
 import { asc, desc, eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { banco, contaBancaria, documento } from '@/lib/db/schema'
-import { firstRow } from '@/lib/queries/raw'
+import { banco, contaBancaria, documento, pedidoContaBancaria, user as userTable } from '@/lib/db/schema'
+import { firstRow, rows } from '@/lib/queries/raw'
+import { ProfilePhoto } from '@/components/modules/profile-photo'
 import type { SessionUser } from '@/lib/session'
 import { PageHeader } from '@/components/page-header'
 import { StatusBadge } from '@/components/status-badge'
@@ -19,9 +20,9 @@ export async function PortalProfilePage({
   title: string
   description: string
 }) {
-  const [extra, accounts, banks, kyc] = await Promise.all([
-    firstRow<{ municipio: string | null; provincia: string | null }>(sql`
-      select m.nome as municipio, p.nome as provincia
+  const [extra, accounts, banks, kyc, municipios, photo, requests] = await Promise.all([
+    firstRow<{ municipio: string | null; provincia: string | null; municipioId: number | null }>(sql`
+      select m.nome as municipio, p.nome as provincia, u.municipio_id as municipioId
       from \`user\` u
       left join municipios m on m.id = u.municipio_id
       left join provincias p on p.id = m.provincia_id
@@ -53,6 +54,11 @@ export async function PortalProfilePage({
       .where(eq(documento.usuarioId, user.id))
       .orderBy(desc(documento.id))
       .limit(1),
+    rows<{ id: number; nome: string; provincia: string }>(sql`select m.id, m.nome, p.nome as provincia from municipios m join provincias p on p.id = m.provincia_id order by p.nome, m.nome`),
+    db.select({ image: userTable.image }).from(userTable).where(eq(userTable.id, user.id)).limit(1),
+    db.select({ id: pedidoContaBancaria.id, banco: banco.nome, estado: pedidoContaBancaria.estado }).from(pedidoContaBancaria)
+      .innerJoin(banco, eq(banco.id, pedidoContaBancaria.bancoId)).where(eq(pedidoContaBancaria.usuarioId, user.id))
+      .orderBy(desc(pedidoContaBancaria.id)),
   ])
 
   return (
@@ -79,7 +85,8 @@ export async function PortalProfilePage({
         </div>
       </section>
 
-      <OwnBankAccounts accounts={accounts} banks={banks} />
+      <ProfilePhoto image={photo[0]?.image ?? null} name={`${user.name} ${user.sobrenome}`} />
+      <OwnBankAccounts accounts={accounts} banks={banks} requests={requests} />
       {kyc[0] && (
         <OwnKycUpload
           tipoDocumento={kyc[0].tipoDocumento}
@@ -90,7 +97,9 @@ export async function PortalProfilePage({
       )}
 
       <ProfileForms
+        municipios={municipios}
         profile={{
+          municipioId: extra?.municipioId ?? null,
           name: user.name,
           sobrenome: user.sobrenome ?? '',
           email: user.email,

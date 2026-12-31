@@ -92,6 +92,15 @@ export const banco = mysqlTable('banco', {
   status: status().notNull().default('ATIVO'),
 })
 
+export const pedidoContaBancaria = mysqlTable('pedido_conta_bancaria', {
+  id: int('id').autoincrement().primaryKey(),
+  usuarioId: userId('usuario_id').notNull(),
+  bancoId: int('banco_id').notNull(),
+  estado: status('estado').notNull().default('PENDENTE'),
+  contaId: int('conta_id'),
+  criadoEm: datetime('criado_em').notNull().default(sql`CURRENT_TIMESTAMP`),
+})
+
 export const contaBancaria = mysqlTable('conta_bancaria', {
   id: int('id').autoincrement().primaryKey(),
   usuarioId: userId('usuario_id').notNull(),

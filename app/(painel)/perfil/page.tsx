@@ -4,6 +4,7 @@ import { firstRow, rows } from '@/lib/queries/raw'
 import { PageHeader } from '@/components/page-header'
 import { StatusBadge } from '@/components/status-badge'
 import { ProfileForms } from '@/components/modules/profile-forms'
+import { ProfilePhoto } from '@/components/modules/profile-photo'
 import { formatDate, initials } from '@/lib/format'
 
 export const metadata = { title: 'O meu perfil' }
@@ -14,8 +15,8 @@ export default async function PerfilPage() {
     select m.id, m.nome, p.nome as provincia from municipios m
     join provincias p on p.id = m.provincia_id order by p.nome, m.nome
   `)
-  const extra = await firstRow<{ municipio: string | null; provincia: string | null }>(sql`
-    select m.nome as municipio, p.nome as provincia
+  const extra = await firstRow<{ municipio: string | null; provincia: string | null; image: string | null }>(sql`
+    select m.nome as municipio, p.nome as provincia, u.image
     from \`user\` u
     left join municipios m on m.id = u.municipio_id
     left join provincias p on p.id = m.provincia_id
@@ -46,6 +47,7 @@ export default async function PerfilPage() {
         </div>
       </section>
 
+      <ProfilePhoto image={extra?.image ?? null} name={`${admin.name} ${admin.sobrenome}`} />
       <ProfileForms
         municipios={municipios}
         profile={{

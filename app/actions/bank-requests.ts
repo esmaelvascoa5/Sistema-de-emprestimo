@@ -1,0 +1,64 @@
+'use server'
+
+import { and, eq } from 'drizzle-orm'
+import { z } from 'zod'
+import { db } from '@/lib/db'
+import { banco, contaBancaria, documento, pedidoContaBancaria, user } from '@/lib/db/schema'
+import { requireAdmin, requireUser } from '@/lib/session'
+import { fail, firstIssue, notify, notifyAdmins, ok } from '@/lib/action-utils'
+import { ibanFromAngolanNba } from '@/lib/angolan-iban'
+
+export async function requestBankAccount(input: { bancoId: number }) {
+  const me = await requireUser()
+  if (me.tipo !== 'DEVEDOR' && me.tipo !== 'CREDOR') return fail('Perfil não permitido.')
+  const parsed = z.coerce.number().int().positive().safeParse(input.bancoId)
+  if (!parsed.success) return fail('Selecione um banco.')
+  const [bank] = await db.select({ id: banco.id, nome: banco.nome }).from(banco).where(and(eq(banco.id, parsed.data), eq(banco.status, 'ATIVO')))
+  if (!bank) return fail('Banco indisponível.')
+  const [existing] = await db.select({ id: pedidoContaBancaria.id }).from(pedidoContaBancaria)
+    .where(and(eq(pedidoContaBancaria.usuarioId, me.id), eq(pedidoContaBancaria.bancoId, bank.id), eq(pedidoContaBancaria.estado, 'PENDENTE')))
+  if (existing) return fail('Já existe um pedido pendente para este banco.')
+  await db.transaction(async (tx) => {
+    await tx.insert(pedidoContaBancaria).values({ usuarioId: me.id, bancoId: bank.id })
+    await notifyAdmins(tx, 'Pedido de conta bancária', `${me.name} ${me.sobrenome} solicitou uma conta no ${bank.nome}.`)
+  })
+  return ok('Pedido enviado à administração.')
+}
+
+const completeSchema = z.object({ pedidoId: z.coerce.number().int().positive(), bi: z.string().trim().min(5).max(191), numeroConta: z.string().trim().min(4).max(40), iban: z.string().trim().toUpperCase().regex(/^AO\d{23}$/, 'Indique o IBAN angolano sem espaços.'), express: z.string().trim().max(40).optional().default('') })
+
+export async function lookupBankRequestHolder(input: { pedidoId: number; bi: string }) {
+  await requireAdmin()
+  const parsed = completeSchema.pick({ pedidoId: true, bi: true }).safeParse(input)
+  if (!parsed.success) return { ok: false as const, error: firstIssue(parsed.error) }
+  const [row] = await db.select({ name: user.name, sobrenome: user.sobrenome, email: user.email, telefone: user.telefone, banco: banco.nome })
+    .from(pedidoContaBancaria).innerJoin(user, eq(user.id, pedidoContaBancaria.usuarioId))
+    .innerJoin(documento, and(eq(documento.usuarioId, user.id), eq(documento.numeroDocumento, parsed.data.bi), eq(documento.tipoDocumento, 'BILHETE_IDENTIDADE')))
+    .innerJoin(banco, eq(banco.id, pedidoContaBancaria.bancoId))
+    .where(and(eq(pedidoContaBancaria.id, parsed.data.pedidoId), eq(pedidoContaBancaria.estado, 'PENDENTE'))).limit(1)
+  if (!row) return { ok: false as const, error: 'O BI não corresponde ao titular deste pedido.' }
+  return { ok: true as const, holder: row }
+}
+
+export async function completeBankRequest(input: z.infer<typeof completeSchema>) {
+  await requireAdmin()
+  const parsed = completeSchema.safeParse({ ...input, iban: input.iban.replace(/\s/g, '') })
+  if (!parsed.success) return fail(firstIssue(parsed.error))
+  const d = parsed.data
+  const calculatedIban = ibanFromAngolanNba(d.numeroConta)
+  if (!calculatedIban || calculatedIban !== d.iban) return fail('O IBAN deve corresponder ao NBA de 21 dígitos emitido pelo banco.')
+  const holder = await lookupBankRequestHolder({ pedidoId: d.pedidoId, bi: d.bi })
+  if (!holder.ok) return fail(holder.error)
+  try {
+    await db.transaction(async (tx) => {
+      const [request] = await tx.select().from(pedidoContaBancaria).where(eq(pedidoContaBancaria.id, d.pedidoId)).for('update')
+      if (!request || request.estado !== 'PENDENTE') throw new Error('Pedido já processado.')
+      const [duplicate] = await tx.select({ id: contaBancaria.id }).from(contaBancaria).where(eq(contaBancaria.iban, d.iban))
+      if (duplicate) throw new Error('Este IBAN já está registado.')
+      const [account] = await tx.insert(contaBancaria).values({ usuarioId: request.usuarioId, bancoId: request.bancoId, numeroConta: d.numeroConta, iban: d.iban, express: d.express || null, tipo: 'CORRENTE', status: 'ATIVA' }).$returningId()
+      await tx.update(pedidoContaBancaria).set({ estado: 'CONCLUIDO', contaId: account.id }).where(eq(pedidoContaBancaria.id, request.id))
+      await notify(tx, request.usuarioId, 'Conta bancária criada', `Banco ${holder.holder.banco}. Conta ${d.numeroConta}. IBAN ${d.iban}${d.express ? `. Express ${d.express}` : ''}. Os dados estão disponíveis no seu perfil.`)
+    })
+  } catch (error) { return fail(error instanceof Error ? error.message : 'Não foi possível concluir o pedido.') }
+  return ok('Conta registada e titular notificado.')
+}

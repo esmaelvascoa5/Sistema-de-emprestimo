@@ -107,10 +107,6 @@ const createSchema = z.object({
     .max(1_000_000_000, 'O montante máximo é de 1.000.000.000 Kz.'),
   finalidade: z.string().trim().min(3, 'Indique a finalidade do empréstimo.').max(120, 'A finalidade é demasiado longa.'),
   descricao: z.string().trim().max(500, 'A descrição é demasiado longa.').optional().default(''),
-  taxaJuros: z.coerce
-    .number({ error: 'Indique uma taxa válida.' })
-    .min(0, 'A taxa não pode ser negativa.')
-    .max(100, 'A taxa máxima é de 100% ao mês.'),
   quantidadeParcelas: z.coerce
     .number({ error: 'Indique o número de prestações.' })
     .int('Número de prestações inválido.')
@@ -147,7 +143,7 @@ export async function createLoanRequest(input: z.infer<typeof createSchema>): Pr
       valorSolicitado: String(d.valorSolicitado),
       finalidade: d.finalidade,
       descricao: d.descricao || null,
-      taxaJuros: String(d.taxaJuros),
+      taxaJuros: '0',
       dataSolicitada: today(),
       dataLimite,
       quantidadeParcelas: d.temParcelas ? d.quantidadeParcelas : 1,

@@ -170,6 +170,15 @@ async function initializeSchema() {
       criado_em datetime not null default current_timestamp
     )`)
     await createPaymentDistributionTable()
+    await connection.query(`create table if not exists pedido_conta_bancaria (
+      id int not null auto_increment primary key,
+      usuario_id varchar(191) not null,
+      banco_id int not null,
+      estado varchar(40) not null default 'PENDENTE',
+      conta_id int null,
+      criado_em datetime not null default current_timestamp,
+      index idx_pedido_conta_usuario (usuario_id, estado)
+    )`)
     await connection.query(`create table if not exists pedido_extensao_pagamento (
       id int not null auto_increment primary key,
       contrato_id int not null,

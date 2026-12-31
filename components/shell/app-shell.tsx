@@ -78,6 +78,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
       { href: '/utilizadores', label: 'Utilizadores', icon: UsersIcon },
       { href: '/documentos', label: 'Documentos', icon: IdCardIcon, badge: 'documentos' },
       { href: '/bancos', label: 'Bancos e contas', icon: LandmarkIcon },
+      { href: '/pedidos-contas', label: 'Pedidos de contas', icon: LandmarkIcon },
       { href: '/localizacoes', label: 'Localizações', icon: MapPinIcon },
     ],
   },

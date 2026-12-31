@@ -6,7 +6,7 @@ import { DataTable, type Column } from '@/components/data-table'
 import { DetailSheet, DetailField, DetailSection } from '@/components/detail-sheet'
 import { ActionButton } from '@/components/action-button'
 import { StatusBadge } from '@/components/status-badge'
-import { sendOverdueReminder, updateOverdueStatus } from '@/app/actions/overdue'
+import { sendOverdueReminder, manageOverdueInstallment } from '@/app/actions/overdue'
 import { ATRASO_STATUS, statusMeta } from '@/lib/status'
 import { formatDate, formatKz, fullName } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -135,7 +135,6 @@ export function OverdueModule({ rows }: { rows: AtrasoRow[] }) {
 
 function OverdueDetail({ row }: { row: AtrasoRow }) {
   const atrasoId = row.id
-  const podeRegularizar = row.status !== 'REGULARIZADO'
   const podeNegociar = row.status === 'ABERTO'
   const podeReabrir = row.status === 'NEGOCIADO'
 
@@ -203,33 +202,21 @@ function OverdueDetail({ row }: { row: AtrasoRow }) {
           >
             Enviar cobrança
           </ActionButton>
-          {atrasoId !== null && podeNegociar && (
+          {podeNegociar && (
             <ActionButton
               variant="outline"
-              action={() => updateOverdueStatus({ id: atrasoId, status: 'NEGOCIADO' })}
+              action={() => manageOverdueInstallment({ parcelaId: row.parcela_id, status: 'NEGOCIADO' })}
               onSuccess={() => undefined}
             >
               Marcar em negociação
             </ActionButton>
           )}
           {atrasoId !== null && podeReabrir && (
-            <ActionButton variant="outline" action={() => updateOverdueStatus({ id: atrasoId, status: 'ABERTO' })}>
+              <ActionButton variant="outline" action={() => manageOverdueInstallment({ parcelaId: row.parcela_id, status: 'ABERTO' })}>
               Reabrir atraso
             </ActionButton>
           )}
-          {atrasoId !== null && podeRegularizar && (
-            <ActionButton
-              action={() => updateOverdueStatus({ id: atrasoId, status: 'REGULARIZADO' })}
-              confirm={{
-                title: 'Regularizar atraso?',
-                description:
-                  'A parcela é marcada como paga, a multa é cancelada e o contrato regressa a ativo (ou concluído, se não restarem parcelas em aberto).',
-                confirmLabel: 'Regularizar',
-              }}
-            >
-              Regularizar atraso
-            </ActionButton>
-          )}
+          <p className="w-full text-xs text-muted-foreground">Para regularizar, confirme o pagamento no menu Pagamentos.</p>
         </div>
         {row.status === 'REGULARIZADO' && (
           <p className="mt-2 text-xs text-muted-foreground">

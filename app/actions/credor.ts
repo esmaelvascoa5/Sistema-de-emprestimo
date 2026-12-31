@@ -55,6 +55,7 @@ export async function createProposal(input: z.infer<typeof proposalSchema>): Pro
     return fail('Já tem uma proposta ativa para este pedido.')
   }
 
+  if (!d.dataPrimeiraPrestacao) return fail('Indique a data da primeira prestação.')
   let dataPrimeira: string | null = null
   if (d.dataPrimeiraPrestacao) {
     if (!DATE_RE.test(d.dataPrimeiraPrestacao)) return fail('Data da primeira prestação inválida.')
