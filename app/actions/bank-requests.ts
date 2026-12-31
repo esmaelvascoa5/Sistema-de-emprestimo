@@ -1,6 +1,6 @@
 'use server'
 
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '@/lib/db'
 import { banco, contaBancaria, documento, pedidoContaBancaria, user } from '@/lib/db/schema'
@@ -28,16 +28,18 @@ export async function requestBankAccount(input: { bancoId: number }) {
 
 const completeSchema = z.object({ pedidoId: z.coerce.number().int().positive(), bi: z.string().trim().min(5).max(191), numeroConta: z.string().trim().min(4).max(40), iban: z.string().trim().toUpperCase().regex(/^AO\d{23}$/, 'Indique o IBAN angolano sem espaços.'), express: z.string().trim().max(40).optional().default('') })
 
+class BankRequestConflict extends Error {}
+
 export async function lookupBankRequestHolder(input: { pedidoId: number; bi: string }) {
   await requireAdmin()
   const parsed = completeSchema.pick({ pedidoId: true, bi: true }).safeParse(input)
   if (!parsed.success) return { ok: false as const, error: firstIssue(parsed.error) }
   const [row] = await db.select({ name: user.name, sobrenome: user.sobrenome, email: user.email, telefone: user.telefone, banco: banco.nome, sigla: banco.sigla })
     .from(pedidoContaBancaria).innerJoin(user, eq(user.id, pedidoContaBancaria.usuarioId))
-    .innerJoin(documento, and(eq(documento.usuarioId, user.id), eq(documento.numeroDocumento, parsed.data.bi), eq(documento.tipoDocumento, 'BILHETE_IDENTIDADE')))
+    .innerJoin(documento, and(eq(documento.usuarioId, user.id), eq(documento.numeroDocumento, parsed.data.bi), inArray(documento.tipoDocumento, ['BILHETE_IDENTIDADE', 'PASSAPORTE'])))
     .innerJoin(banco, eq(banco.id, pedidoContaBancaria.bancoId))
     .where(and(eq(pedidoContaBancaria.id, parsed.data.pedidoId), eq(pedidoContaBancaria.estado, 'PENDENTE'))).limit(1)
-  if (!row) return { ok: false as const, error: 'O BI não corresponde ao titular deste pedido.' }
+  if (!row) return { ok: false as const, error: 'O documento de identificação não corresponde ao titular deste pedido.' }
   return { ok: true as const, holder: row }
 }
 
@@ -56,28 +58,30 @@ export async function completeBankRequest(input: z.infer<typeof completeSchema>)
   const d = parsed.data
   const calculatedIban = ibanFromAngolanNba(d.numeroConta)
   if (!calculatedIban || calculatedIban !== d.iban) return fail('O IBAN deve corresponder ao NBA de 21 dígitos emitido pelo banco.')
-  const holder = await lookupBankRequestHolder({ pedidoId: d.pedidoId, bi: d.bi })
-  if (!holder.ok) return fail(holder.error)
-  const code = bankCode(holder.holder.banco, holder.holder.sigla)
-  if (!code || !validSimulatedNba(d.numeroConta, code)) return fail('O NBA simulado não corresponde ao banco ou aos dígitos de controlo.')
   try {
+    const holder = await lookupBankRequestHolder({ pedidoId: d.pedidoId, bi: d.bi })
+    if (!holder.ok) return fail(holder.error)
+    const code = bankCode(holder.holder.banco, holder.holder.sigla)
+    if (!code || !validSimulatedNba(d.numeroConta, code)) return fail('O NBA simulado não corresponde ao banco ou aos dígitos de controlo.')
     await db.transaction(async (tx) => {
       const [request] = await tx.select().from(pedidoContaBancaria).where(eq(pedidoContaBancaria.id, d.pedidoId)).for('update')
-      if (!request || request.estado !== 'PENDENTE') throw new Error('Pedido já processado.')
+      if (!request || request.estado !== 'PENDENTE') throw new BankRequestConflict('Este pedido já foi processado.')
       const [duplicate] = await tx.select({ id: contaBancaria.id }).from(contaBancaria).where(eq(contaBancaria.iban, d.iban))
-      if (duplicate) throw new Error('Este IBAN já está registado.')
+      if (duplicate) throw new BankRequestConflict('Este IBAN já está registado.')
       const [account] = await tx.insert(contaBancaria).values({ usuarioId: request.usuarioId, bancoId: request.bancoId, numeroConta: d.numeroConta, iban: d.iban, express: d.express || null, tipo: 'CORRENTE', status: 'SUSPENSA', simulada: true }).$returningId()
       await tx.update(pedidoContaBancaria).set({ estado: 'CONCLUIDO', contaId: account.id }).where(eq(pedidoContaBancaria.id, request.id))
       await notify(tx, request.usuarioId, 'Conta simulada criada', `Banco ${holder.holder.banco}. NBA simulado ${d.numeroConta}. IBAN simulado ${d.iban}. Os dados estão disponíveis no seu perfil.`)
     })
   } catch (error) {
+    if (error instanceof BankRequestConflict) return fail(error.message)
     const cause = (error as { cause?: { code?: string }; code?: string } | null)?.cause
     const code = cause?.code ?? (error as { code?: string } | null)?.code
     console.error('Falha ao registar conta simulada', code ?? 'UNKNOWN')
     if (code === 'ER_DUP_ENTRY') return fail('A conta simulada já está registada.')
     if (code === 'ER_NO_REFERENCED_ROW_2') return fail('O banco ou titular deste pedido já não existe.')
     if (code === 'ER_BAD_FIELD_ERROR') return fail('A estrutura da tabela ainda não foi atualizada. Reinicie a aplicação para executar a inicialização.')
-    return fail('Não foi possível concluir o pedido. Consulte o código do erro na consola do servidor.')
+    if (code === 'ER_NO_SUCH_TABLE') return fail('Uma tabela necessária ainda não existe. Verifique a inicialização da base de dados.')
+    return fail(`Não foi possível concluir o pedido. Código: ${code ?? 'UNKNOWN'}.`)
   }
   return ok('Conta registada e titular notificado.')
 }

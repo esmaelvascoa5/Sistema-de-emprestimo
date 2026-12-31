@@ -44,9 +44,13 @@ const schema = z
     message: 'As palavras-passe não coincidem.',
     path: ['confirmPassword'],
   })
-  .refine((d) => d.tipo !== 'DEVEDOR' || Boolean(d.comprovativoTipo && d.comprovativoArquivo && documentNumberPattern.test(d.comprovativoNumero ?? '')), {
+  .refine((d) => Boolean(d.comprovativoTipo && d.comprovativoArquivo && documentNumberPattern.test(d.comprovativoNumero ?? '')), {
     message: 'Indique o tipo, o número no formato do NIF e anexe o comprovativo.',
     path: ['comprovativoNumero'],
+  })
+  .refine((d) => Boolean(d.documento_frente && (d.documento_tipo !== 'BILHETE_IDENTIDADE' || d.documento_verso)), {
+    message: 'Anexe a identificação e, no caso do BI, também o verso.',
+    path: ['documento_frente'],
   })
   .refine((d) => d.documento_tipo !== 'BILHETE_IDENTIDADE' || documentNumberPattern.test(d.documento_numero.toUpperCase()), {
     message: 'O número do BI deve ter 9 dígitos, 2 letras e 3 dígitos.',
@@ -81,7 +85,7 @@ export async function registerAccount(input: z.infer<typeof schema>): Promise<Ac
     const images = await Promise.all([encryptImage(d.documento_frente), encryptImage(d.documento_verso)])
     imageFront = images[0]
     imageTras = images[1]
-    if (d.tipo === 'DEVEDOR' && d.comprovativoArquivo) {
+    if (d.comprovativoArquivo) {
       incomeFile = encryptKycImage(new Uint8Array(await d.comprovativoArquivo.arrayBuffer()), d.comprovativoArquivo.type)
     }
   } catch (error) {
@@ -114,7 +118,7 @@ export async function registerAccount(input: z.infer<typeof schema>): Promise<Ac
         imageTras,
         status: 'PENDENTE',
       })
-      if (d.tipo === 'DEVEDOR' && incomeFile && d.comprovativoTipo) {
+      if (incomeFile && d.comprovativoTipo) {
         await tx.insert(comprovativoRendimento).values({
           usuarioId: id, tipo: d.comprovativoTipo, numero: d.comprovativoNumero, arquivo: incomeFile,
         })
