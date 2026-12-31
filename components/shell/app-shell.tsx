@@ -27,6 +27,7 @@ import {
 import { cn } from '@/lib/utils'
 import { BrandLockup } from '@/components/brand-mark'
 import { RealtimeRefresh } from '@/components/shell/realtime-refresh'
+import { BrowserNotifications } from '@/components/shell/browser-notifications'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import {
@@ -154,6 +155,7 @@ export function AppShell({
           </form>
 
           <div className="ml-auto flex items-center gap-1.5">
+            <BrowserNotifications unread={counts.notificacoes} path="/notificacoes" />
             <Button
               variant="ghost"
               size="icon"
