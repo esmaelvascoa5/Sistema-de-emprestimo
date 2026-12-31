@@ -275,7 +275,7 @@ const paySchema = z.object({
   contratoId: z.coerce.number().int().positive(),
   parcelaId: z.coerce.number().int().positive(),
   valor: z.coerce.number().positive('O valor do pagamento deve ser superior a zero.'),
-  metodo: z.enum(['TRANSFERENCIA', 'MULTICAIXA', 'EXPRESS', 'DINHEIRO', 'CHEQUE']),
+  metodo: z.enum(['TRANSFERENCIA', 'MULTICAIXA', 'EXPRESS', 'DINHEIRO', 'CHEQUE', 'INTERNO']),
   iban: z.string().trim().max(40).optional().default(''),
   express: z.string().trim().max(40).optional().default(''),
   referencia: z.string().trim().max(60).optional().default(''),
@@ -308,6 +308,7 @@ export async function lookupCreditorIban(input: z.infer<typeof ibanLookupSchema>
         eq(contaBancaria.usuarioId, contract.creditorId),
         eq(contaBancaria.iban, normalizedIban),
         eq(contaBancaria.status, 'ATIVA'),
+        eq(contaBancaria.simulada, false),
         eq(banco.status, 'ATIVO'),
       ),
     )
@@ -329,7 +330,7 @@ export async function getCreditorExpressAccounts(input: { contratoId: number }) 
     .select({ id: contaBancaria.id, express: contaBancaria.express, banco: banco.nome })
     .from(contaBancaria)
     .innerJoin(banco, eq(banco.id, contaBancaria.bancoId))
-    .where(and(eq(contaBancaria.usuarioId, contract.creditorId), eq(contaBancaria.status, 'ATIVA'), eq(banco.status, 'ATIVO')))
+    .where(and(eq(contaBancaria.usuarioId, contract.creditorId), eq(contaBancaria.status, 'ATIVA'), eq(contaBancaria.simulada, false), eq(banco.status, 'ATIVO')))
   return { ok: true as const, accounts: accounts.filter((account) => Boolean(account.express)) }
 }
 
@@ -347,7 +348,7 @@ export async function getCreditorPaymentDestinations(input: { contratoId: number
     .select({ id: contaBancaria.id, banco: banco.nome, numeroConta: contaBancaria.numeroConta, iban: contaBancaria.iban, express: contaBancaria.express })
     .from(contaBancaria)
     .innerJoin(banco, eq(banco.id, contaBancaria.bancoId))
-    .where(and(eq(contaBancaria.usuarioId, contract.creditorId), eq(contaBancaria.status, 'ATIVA'), eq(banco.status, 'ATIVO')))
+    .where(and(eq(contaBancaria.usuarioId, contract.creditorId), eq(contaBancaria.status, 'ATIVA'), eq(contaBancaria.simulada, false), eq(banco.status, 'ATIVO')))
   return { ok: true as const, accounts }
 }
 
@@ -365,6 +366,16 @@ export async function payOwnInstallment(input: z.infer<typeof paySchema>): Promi
 
   let iban = ''
   let bancoNome = ''
+  if (data.metodo === 'INTERNO') {
+    const [source] = await db.select({ id: contaBancaria.id }).from(contaBancaria)
+      .where(and(eq(contaBancaria.usuarioId, me.id), eq(contaBancaria.status, 'ATIVA'), eq(contaBancaria.simulada, true))).limit(1)
+    const [destination] = await db.select({ iban: contaBancaria.iban, banco: banco.nome }).from(contaBancaria)
+      .innerJoin(banco, eq(banco.id, contaBancaria.bancoId))
+      .where(and(eq(contaBancaria.usuarioId, contrato.usuarioDinhId), eq(contaBancaria.status, 'ATIVA'), eq(contaBancaria.simulada, true), eq(banco.status, 'ATIVO'))).limit(1)
+    if (!source || !destination?.iban) return fail('O devedor e o credor precisam de contas internas fictícias ativas.')
+    iban = destination.iban
+    bancoNome = destination.banco
+  }
   if (data.metodo === 'TRANSFERENCIA') {
     iban = data.iban.replaceAll(' ', '').toUpperCase()
     if (!iban) return fail('Indique o IBAN do credor para confirmar a transferência.')
@@ -378,7 +389,7 @@ export async function payOwnInstallment(input: z.infer<typeof paySchema>): Promi
       .select({ express: contaBancaria.express })
       .from(contaBancaria)
       .innerJoin(banco, eq(banco.id, contaBancaria.bancoId))
-      .where(and(eq(contaBancaria.usuarioId, contrato.usuarioDinhId), eq(contaBancaria.express, numeroExpress), eq(contaBancaria.status, 'ATIVA'), eq(banco.status, 'ATIVO')))
+      .where(and(eq(contaBancaria.usuarioId, contrato.usuarioDinhId), eq(contaBancaria.express, numeroExpress), eq(contaBancaria.status, 'ATIVA'), eq(contaBancaria.simulada, false), eq(banco.status, 'ATIVO')))
     if (!recipientAccount) return fail('Selecione um número Express ativo registado pelo credor deste contrato.')
   }
 

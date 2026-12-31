@@ -81,7 +81,7 @@ async function saveBankRequest(input: z.infer<typeof completeSchema>, simulated:
       const [account] = await tx.insert(contaBancaria).values({
         usuarioId: request.usuarioId, bancoId: request.bancoId, numeroConta: d.numeroConta,
         iban: d.iban, express: d.express || null, tipo: 'CORRENTE',
-        status: simulated ? 'SUSPENSA' : 'ATIVA', simulada: simulated,
+        status: 'ATIVA', simulada: simulated,
       }).$returningId()
       await tx.update(pedidoContaBancaria).set({ estado: 'CONCLUIDO', contaId: account.id }).where(eq(pedidoContaBancaria.id, request.id))
       await notify(tx, request.usuarioId, simulated ? 'Conta simulada criada' : 'Conta bancária registada',

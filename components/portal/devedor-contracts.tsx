@@ -17,7 +17,7 @@ import { requestPaymentExtension } from '@/app/actions/extensions'
 import { formatDate, formatKz, formatPercent, fullName } from '@/lib/format'
 import type { ContratoPortal, ParcelaPortal } from '@/lib/queries/portal'
 
-const METODOS = ['TRANSFERENCIA', 'MULTICAIXA', 'EXPRESS', 'DINHEIRO', 'CHEQUE'] as const
+const METODOS = ['INTERNO', 'TRANSFERENCIA', 'MULTICAIXA', 'EXPRESS', 'DINHEIRO', 'CHEQUE'] as const
 
 const emFalta = (p: ParcelaPortal) =>
   Math.max(0, Math.round((p.valor_principal + p.valor_juros + p.valor_multa - p.valor_pago - p.valor_pendente) * 100) / 100)
@@ -254,7 +254,7 @@ function PayDialog({
   const router = useRouter()
   const falta = emFalta(parcela)
   const [valor, setValor] = React.useState(String(falta))
-  const [metodo, setMetodo] = React.useState<(typeof METODOS)[number]>('TRANSFERENCIA')
+  const [metodo, setMetodo] = React.useState<(typeof METODOS)[number]>('INTERNO')
   const [iban, setIban] = React.useState('')
   const [express, setExpress] = React.useState('')
   const [expressAccounts, setExpressAccounts] = React.useState<{ id: number; express: string | null; banco: string }[]>([])
@@ -382,7 +382,7 @@ function PayDialog({
               >
                 {METODOS.map((m) => (
                   <option key={m} value={m}>
-                    {m === 'TRANSFERENCIA'
+                    {m === 'INTERNO' ? 'Pagamento interno fictício' : m === 'TRANSFERENCIA'
                       ? 'Transferência'
                       : m === 'MULTICAIXA'
                         ? 'Multicaixa'
@@ -396,6 +396,7 @@ function PayDialog({
               </SelectNative>
             </div>
           </div>
+          {metodo === 'INTERNO' && <p className="rounded-lg border p-3 text-sm text-muted-foreground">Registo fictício para uso no sistema. O pagamento fica pendente de confirmação e não movimenta dinheiro num banco.</p>}
           {metodo === 'TRANSFERENCIA' && (
             <div className="grid gap-2 rounded-lg border border-border bg-muted/30 p-3">
               <Label htmlFor="pay-iban">IBAN do credor</Label>

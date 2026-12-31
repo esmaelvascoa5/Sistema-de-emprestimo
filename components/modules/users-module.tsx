@@ -1,6 +1,7 @@
 'use client'
 
 import * as React from 'react'
+import { DocumentImage } from '@/components/modules/document-preview'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -432,13 +433,13 @@ function KycDetail({ row, documentos }: { row: UserRow; documentos: KycDocument[
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {Boolean(d.tem_frente) && (
               <figure className="rounded-lg border border-border bg-background p-2">
-                <img src={`/api/admin/kyc/${d.id}/front`} alt={`Frente do documento ${d.numero_documento}`} className="max-h-56 w-full rounded object-contain" />
+                <DocumentImage src={`/api/admin/kyc/${d.id}/front`} alt={`Frente do documento ${d.numero_documento}`} />
                 <figcaption className="mt-1 text-xs text-muted-foreground">Frente</figcaption>
               </figure>
             )}
             {Boolean(d.tem_verso) && (
               <figure className="rounded-lg border border-border bg-background p-2">
-                <img src={`/api/admin/kyc/${d.id}/back`} alt={`Verso do documento ${d.numero_documento}`} className="max-h-56 w-full rounded object-contain" />
+                <DocumentImage src={`/api/admin/kyc/${d.id}/back`} alt={`Verso do documento ${d.numero_documento}`} />
                 <figcaption className="mt-1 text-xs text-muted-foreground">Verso</figcaption>
               </figure>
             )}
