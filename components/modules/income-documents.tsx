@@ -3,8 +3,9 @@
 import { ActionButton } from '@/components/action-button'
 import { StatusBadge } from '@/components/status-badge'
 import { reviewIncomeDocument } from '@/app/actions/income-documents'
+import { DocumentPreview } from '@/components/modules/document-preview'
 
-type IncomeDocument = { id: number; name: string; tipo: string; pedidoId: number | null; status: string }
+type IncomeDocument = { id: number; name: string; tipo: string; pedidoId: number | null; status: string; mime: string }
 
 export function IncomeDocuments({ rows }: { rows: IncomeDocument[] }) {
   return <section className="mt-6 rounded-xl border bg-card p-5">
@@ -19,6 +20,7 @@ export function IncomeDocuments({ rows }: { rows: IncomeDocument[] }) {
           <ActionButton size="sm" action={() => reviewIncomeDocument({ id: row.id, status: 'VALIDADO' })}>Validar</ActionButton>
           <ActionButton size="sm" variant="outline" action={() => reviewIncomeDocument({ id: row.id, status: 'REJEITADO' })}>Rejeitar</ActionButton>
         </>}
+        <DocumentPreview id={row.id} mime={row.mime} />
       </li>)}</ul>}
   </section>
 }

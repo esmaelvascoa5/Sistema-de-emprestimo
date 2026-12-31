@@ -2,7 +2,8 @@
 
 import * as React from 'react'
 import { useRouter } from 'next/navigation'
-import { completeBankRequest, prepareSimulatedBankAccount } from '@/app/actions/bank-requests'
+import { completeIssuedBankRequest, lookupBankRequestHolder } from '@/app/actions/bank-requests'
+import { ibanFromAngolanNba } from '@/lib/angolan-iban'
 import { sweetAlert } from '@/components/sweet-alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -22,15 +23,15 @@ function RequestCard({ row }: { row: Row }) {
   async function lookup() {
     setPending(true)
     try {
-      const result = await prepareSimulatedBankAccount({ pedidoId: row.id, bi })
-      if (result.ok) { setHolder(result.holder); setNumber(result.nba); setIban(result.iban) } else { setHolder(null); sweetAlert.error(result.error) }
+      const result = await lookupBankRequestHolder({ pedidoId: row.id, bi })
+      if (result.ok) { setHolder(result.holder) } else { setHolder(null); sweetAlert.error(result.error) }
     } catch { sweetAlert.error('Não foi possível consultar o titular.') } finally { setPending(false) }
   }
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     setPending(true)
     try {
-      const result = await completeBankRequest({ pedidoId: row.id, bi, numeroConta: number, iban, express })
+      const result = await completeIssuedBankRequest({ pedidoId: row.id, bi, numeroConta: number, iban, express })
       if (result.ok) { sweetAlert.success(result.message); router.refresh() } else sweetAlert.error(result.error)
     } catch { sweetAlert.error('Não foi possível registar a conta.') } finally { setPending(false) }
   }
@@ -38,9 +39,12 @@ function RequestCard({ row }: { row: Row }) {
     {row.estado === 'PENDENTE' && <div className="mt-4 grid gap-3">
       <Label htmlFor={`bi-${row.id}`}>Número do BI</Label><div className="flex gap-2"><Input id={`bi-${row.id}`} value={bi} disabled={pending} onChange={(e) => { setBi(e.target.value); setHolder(null); setNumber(''); setIban(''); setExpress('') }} onBlur={() => { if (!pending && !holder && bi.trim().length >= 5) void lookup() }}/><Button disabled={pending || bi.trim().length < 5} onClick={() => void lookup()}>Consultar titular</Button></div>
       {holder && <form onSubmit={submit} className="grid gap-3"><p className="rounded-lg bg-muted p-3 text-sm">{holder.name} {holder.sobrenome} · {holder.email} · {holder.banco}</p>
-        <p className="text-sm text-muted-foreground">Conta fictícia para simulação. O NBA e o IBAN são gerados automaticamente.</p>
-        <Label htmlFor={`number-${row.id}`}>NBA simulado</Label><Input id={`number-${row.id}`} readOnly value={number}/>
-        <Label htmlFor={`iban-${row.id}`}>IBAN simulado</Label><Input id={`iban-${row.id}`} readOnly value={iban}/>
+        <p className="text-sm text-muted-foreground">Introduza os dados da conta emitida pelo banco. O registo será criado como ativo.</p>
+        <Label htmlFor={`number-${row.id}`}>NBA emitido pelo banco</Label>
+        <Input id={`number-${row.id}`} value={number} required inputMode="numeric" maxLength={21} pattern="[0-9]{21}"
+          onChange={(e) => { const value = e.target.value.replace(/\D/g, '').slice(0, 21); setNumber(value); setIban(ibanFromAngolanNba(value) ?? '') }} />
+        <Label htmlFor={`iban-${row.id}`}>IBAN correspondente</Label>
+        <Input id={`iban-${row.id}`} value={iban} readOnly required />
         <Label htmlFor={`express-${row.id}`}>Multicaixa Express (opcional)</Label><Input id={`express-${row.id}`} value={express} onChange={(e) => setExpress(e.target.value)}/>
         <Button type="submit" disabled={pending}>Registar conta e notificar</Button>
       </form>}

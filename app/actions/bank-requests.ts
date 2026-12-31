@@ -53,6 +53,14 @@ export async function prepareSimulatedBankAccount(input: { pedidoId: number; bi:
 }
 
 export async function completeBankRequest(input: z.infer<typeof completeSchema>) {
+  return saveBankRequest(input, true)
+}
+
+export async function completeIssuedBankRequest(input: z.infer<typeof completeSchema>) {
+  return saveBankRequest(input, false)
+}
+
+async function saveBankRequest(input: z.infer<typeof completeSchema>, simulated: boolean) {
   await requireAdmin()
   const parsed = completeSchema.safeParse({ ...input, iban: input.iban.replace(/\s/g, '') })
   if (!parsed.success) return fail(firstIssue(parsed.error))
@@ -70,9 +78,14 @@ export async function completeBankRequest(input: z.infer<typeof completeSchema>)
       if (!request || request.estado !== 'PENDENTE') throw new BankRequestConflict('Este pedido já foi processado.')
       const [duplicate] = await tx.select({ id: contaBancaria.id }).from(contaBancaria).where(eq(contaBancaria.iban, d.iban))
       if (duplicate) throw new BankRequestConflict('Este IBAN já está registado.')
-      const [account] = await tx.insert(contaBancaria).values({ usuarioId: request.usuarioId, bancoId: request.bancoId, numeroConta: d.numeroConta, iban: d.iban, express: d.express || null, tipo: 'CORRENTE', status: 'SUSPENSA', simulada: true }).$returningId()
+      const [account] = await tx.insert(contaBancaria).values({
+        usuarioId: request.usuarioId, bancoId: request.bancoId, numeroConta: d.numeroConta,
+        iban: d.iban, express: d.express || null, tipo: 'CORRENTE',
+        status: simulated ? 'SUSPENSA' : 'ATIVA', simulada: simulated,
+      }).$returningId()
       await tx.update(pedidoContaBancaria).set({ estado: 'CONCLUIDO', contaId: account.id }).where(eq(pedidoContaBancaria.id, request.id))
-      await notify(tx, request.usuarioId, 'Conta simulada criada', `Banco ${holder.holder.banco}. NBA simulado ${d.numeroConta}. IBAN simulado ${d.iban}. Os dados estão disponíveis no seu perfil.`)
+      await notify(tx, request.usuarioId, simulated ? 'Conta simulada criada' : 'Conta bancária registada',
+        `Banco ${holder.holder.banco}. NBA ${d.numeroConta}. IBAN ${d.iban}. Os dados estão disponíveis no seu perfil.`)
     })
   } catch (error) {
     if (error instanceof BankRequestConflict) return fail(error.message)

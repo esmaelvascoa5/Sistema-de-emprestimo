@@ -15,6 +15,7 @@ export default async function DocumentosPage() {
   const incomeDocuments = await db.select({
     id: comprovativoRendimento.id, name: user.name, sobrenome: user.sobrenome,
     tipo: comprovativoRendimento.tipo, pedidoId: comprovativoRendimento.pedidoId, status: comprovativoRendimento.status,
+    mime: sql<string>`substring_index(substring_index(${comprovativoRendimento.arquivo}, ':', 3), ':', -1)`,
   }).from(comprovativoRendimento).innerJoin(user, eq(user.id, comprovativoRendimento.usuarioId))
     .orderBy(desc(comprovativoRendimento.id)).limit(100)
   const documentos = await rows<DocumentoRow>(sql`

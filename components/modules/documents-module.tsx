@@ -1,6 +1,7 @@
 'use client'
 
 import * as React from 'react'
+import { DocumentImage } from '@/components/modules/document-preview'
 import { CheckIcon, IdCardIcon, XIcon } from 'lucide-react'
 import { DataTable, type Column } from '@/components/data-table'
 import { DetailSheet, DetailField, DetailSection } from '@/components/detail-sheet'
@@ -153,13 +154,13 @@ function DocumentDetail({ row }: { row: DocumentoRow }) {
           <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {Boolean(row.tem_frente) && (
               <figure className="rounded-lg border border-border bg-background p-2">
-                <img src={`/api/admin/kyc/${row.id}/front`} alt={`Frente do documento ${row.numero_documento}`} className="max-h-72 w-full rounded object-contain" />
+                <DocumentImage src={`/api/admin/kyc/${row.id}/front`} alt={`Frente do documento ${row.numero_documento}`} />
                 <figcaption className="mt-1 text-xs text-muted-foreground">Frente do documento</figcaption>
               </figure>
             )}
             {Boolean(row.tem_verso) && (
               <figure className="rounded-lg border border-border bg-background p-2">
-                <img src={`/api/admin/kyc/${row.id}/back`} alt={`Verso do documento ${row.numero_documento}`} className="max-h-72 w-full rounded object-contain" />
+                <DocumentImage src={`/api/admin/kyc/${row.id}/back`} alt={`Verso do documento ${row.numero_documento}`} />
                 <figcaption className="mt-1 text-xs text-muted-foreground">Verso do documento</figcaption>
               </figure>
             )}

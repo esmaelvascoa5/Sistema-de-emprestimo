@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { and, eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { auditLog, banco, comprovativoRendimento, contaBancaria, contratoEmprestimo, parcelasEmprestimo, pedidoEmprestimo, pedidoReestruturacao, propostaEmprestimo, user } from '@/lib/db/schema'
+import { hasActiveLoanPenalty } from '@/lib/loan-eligibility'
 import { incomeFileSchema } from '@/lib/income-document'
 import { encryptKycImage } from '@/lib/kyc-crypto'
 import { requireUser, requireDevedor } from '@/lib/session'
@@ -121,6 +122,7 @@ const createSchema = z.object({
 
 export async function createLoanRequest(input: z.infer<typeof createSchema>): Promise<ActionResult> {
   const me = await requireDevedor()
+  if (await hasActiveLoanPenalty(me.id)) return fail('Existe uma penalização em vigor. Não pode solicitar empréstimos durante este período.')
   const parsed = createSchema.safeParse(input)
   if (!parsed.success) return fail(firstIssue(parsed.error))
   const d = parsed.data

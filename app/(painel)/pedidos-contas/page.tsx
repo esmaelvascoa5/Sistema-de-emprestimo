@@ -15,7 +15,7 @@ export default async function BankRequestsPage() {
   }).from(pedidoContaBancaria).innerJoin(user, eq(user.id, pedidoContaBancaria.usuarioId))
     .innerJoin(banco, eq(banco.id, pedidoContaBancaria.bancoId)).orderBy(desc(pedidoContaBancaria.id))
   return <>
-    <PageHeader eyebrow="Administração" title="Pedidos de contas bancárias" description="Consulte os documentos em Documentos e registe a conta simulada." />
+    <PageHeader eyebrow="Administração" title="Pedidos de contas bancárias" description="Consulte os documentos em Documentos e registe os dados emitidos pelo banco." />
     <BankRequests rows={requests} />
   </>
 }

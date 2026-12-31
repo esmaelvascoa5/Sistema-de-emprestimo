@@ -242,7 +242,7 @@ export async function getDevedorPedidos(userId: string) {
            (select c.numero_contrato from contrato_emprestimo c where c.pedido_emprestimo_id = pe.id limit 1) as numero_contrato
     from pedido_emprestimo pe
     join \`user\` u on u.id = pe.usuario_solicitante_id
-    where pe.usuario_solicitante_id = ${userId}
+    where pe.usuario_solicitante_id = ${userId} and pe.status <> 'CANCELADO'
     order by pe.data_solicitada desc, pe.id desc
   `)
 }
@@ -258,7 +258,7 @@ export async function getDevedorPropostas(userId: string) {
     from proposta_emprestimo pr
     join pedido_emprestimo pe on pe.id = pr.pedido_emprestimo_id
     join \`user\` u on u.id = pr.usuario_dador_id
-    where pe.usuario_solicitante_id = ${userId}
+    where pe.usuario_solicitante_id = ${userId} and pr.status not in ('RECUSADA', 'RETIRADA') and pe.status <> 'CANCELADO'
     order by pr.data_proposta desc, pr.id desc
   `)
 }

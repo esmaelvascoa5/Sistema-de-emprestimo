@@ -33,24 +33,25 @@ function todayInLuanda() {
   return `${values.year}-${values.month}-${values.day}`
 }
 
-export function DevedorRequests({ rows }: { rows: PedidoPortal[] }) {
+export function DevedorRequests({ rows, blocked = false }: { rows: PedidoPortal[]; blocked?: boolean }) {
   const [open, setOpen] = React.useState(false)
 
   return (
     <>
       <div className="mb-4 flex justify-end">
-        <Button size="sm" onClick={() => setOpen(true)}>
+        <Button size="sm" disabled={blocked} onClick={() => setOpen(true)}>
           <PlusIcon className="size-4" />
           Novo pedido
         </Button>
       </div>
+      {blocked && <p role="status" className="mb-4 rounded-lg border p-3 text-sm">Existe uma penalização em vigor. Novos pedidos ficam indisponíveis durante este período.</p>}
 
       {rows.length === 0 ? (
         <EmptyState
           title="Ainda não tem pedidos"
           description="Submeta o seu primeiro pedido de empréstimo e receba propostas de credores registados."
           action={
-            <Button size="sm" onClick={() => setOpen(true)}>
+            <Button size="sm" disabled={blocked} onClick={() => setOpen(true)}>
               <PlusIcon className="size-4" />
               Submeter pedido
             </Button>
