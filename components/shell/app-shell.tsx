@@ -46,6 +46,8 @@ export type ShellCounts = {
   propostas: number
   pagamentos: number
   documentos: number
+  contas: number
+  ganhos: number
   atrasos: number
   notificacoes: number
 }
@@ -69,7 +71,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
       { href: '/pagamentos', label: 'Pagamentos', icon: BanknoteIcon, badge: 'pagamentos' },
       { href: '/atrasos', label: 'Cobrança', icon: AlarmClockIcon, badge: 'atrasos', tone: 'bad' },
       { href: '/penalizacoes', label: 'Penalizações', icon: GavelIcon },
-      { href: '/ganhos', label: 'Ganhos da plataforma', icon: CircleDollarSignIcon },
+      { href: '/ganhos', label: 'Ganhos da plataforma', icon: CircleDollarSignIcon, badge: 'ganhos' },
     ],
   },
   {
@@ -78,7 +80,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
       { href: '/utilizadores', label: 'Utilizadores', icon: UsersIcon },
       { href: '/documentos', label: 'Documentos', icon: IdCardIcon, badge: 'documentos' },
       { href: '/bancos', label: 'Bancos e contas', icon: LandmarkIcon },
-      { href: '/pedidos-contas', label: 'Pedidos de contas', icon: LandmarkIcon },
+      { href: '/pedidos-contas', label: 'Pedidos de contas', icon: LandmarkIcon, badge: 'contas' },
       { href: '/localizacoes', label: 'Localizações', icon: MapPinIcon },
     ],
   },

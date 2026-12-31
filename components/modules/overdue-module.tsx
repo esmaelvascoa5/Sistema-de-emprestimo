@@ -104,7 +104,7 @@ export function OverdueModule({ rows }: { rows: AtrasoRow[] }) {
       <DataTable
         rows={rows}
         columns={columns}
-        getRowId={(r) => r.id ?? r.parcela_id}
+        getRowId={(r) => r.parcela_id}
         searchKeys={['name', 'sobrenome', 'email', 'numero_contrato']}
         searchPlaceholder="Devedor ou contrato…"
         filters={[

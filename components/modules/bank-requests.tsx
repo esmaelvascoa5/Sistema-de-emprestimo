@@ -37,9 +37,9 @@ function RequestCard({ row }: { row: Row }) {
   }
   return <li className="rounded-xl border bg-card p-5"><div className="flex justify-between gap-2"><h2 className="font-semibold">{row.name} {row.sobrenome} · {row.banco}</h2><StatusBadge status={row.estado}/></div>
     {row.estado === 'PENDENTE' && <div className="mt-4 grid gap-3">
-      <Label htmlFor={`bi-${row.id}`}>Número do BI</Label><div className="flex gap-2"><Input id={`bi-${row.id}`} value={bi} onChange={(e) => { setBi(e.target.value); setHolder(null) }}/><Button disabled={pending || bi.trim().length < 5} onClick={() => void lookup()}>Consultar titular</Button></div>
+      <Label htmlFor={`bi-${row.id}`}>Número do BI</Label><div className="flex gap-2"><Input id={`bi-${row.id}`} value={bi} disabled={pending} onChange={(e) => { setBi(e.target.value); setHolder(null); setNumber(''); setIban(''); setExpress('') }} onBlur={() => { if (!pending && !holder && bi.trim().length >= 5) void lookup() }}/><Button disabled={pending || bi.trim().length < 5} onClick={() => void lookup()}>Consultar titular</Button></div>
       {holder && <form onSubmit={submit} className="grid gap-3"><p className="rounded-lg bg-muted p-3 text-sm">{holder.name} {holder.sobrenome} · {holder.email} · {holder.banco}</p>
-        <Label htmlFor={`number-${row.id}`}>NBA emitido pelo banco (21 dígitos)</Label><Input id={`number-${row.id}`} required value={number} onChange={(e) => { const value = e.target.value; setNumber(value); setIban(ibanFromAngolanNba(value) ?? '') }}/>
+        <Label htmlFor={`number-${row.id}`}>NBA emitido pelo banco (21 dígitos)</Label><Input id={`number-${row.id}`} required inputMode="numeric" maxLength={21} value={number} onChange={(e) => { const value = e.target.value; setNumber(value); setIban(ibanFromAngolanNba(value) ?? '') }}/>
         <Label htmlFor={`iban-${row.id}`}>IBAN calculado a partir do NBA</Label><Input id={`iban-${row.id}`} required readOnly value={iban}/>
         <Label htmlFor={`express-${row.id}`}>Multicaixa Express (opcional)</Label><Input id={`express-${row.id}`} value={express} onChange={(e) => setExpress(e.target.value)}/>
         <Button type="submit" disabled={pending}>Registar conta e notificar</Button>

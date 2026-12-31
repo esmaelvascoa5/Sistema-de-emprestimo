@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { firstRow, toNum } from './raw'
+import { countOverdueInstallments } from './overdue'
 import type { ShellCounts } from '@/components/shell/app-shell'
 
 export async function getShellData(adminId: string): Promise<{
@@ -12,12 +13,14 @@ export async function getShellData(adminId: string): Promise<{
       (select count(*) from proposta_emprestimo where status = 'PENDENTE') + 0 as propostas,
       (select count(*) from pagamento where status = 'PENDENTE') + 0 as pagamentos,
       (select count(*) from documento where status = 'PENDENTE') + 0 as documentos,
-      (select count(*) from atraso_emprestimo where status = 'ABERTO') + 0 as atrasos,
+      (select count(*) from pedido_conta_bancaria where estado = 'PENDENTE') + 0 as contas,
+      (select count(*) from receita_plataforma where criado_em >= date_format(curdate(), '%Y-%m-01')) + 0 as ganhos,
       (select count(*) from notificacoes where not lida and usuario_id = ${adminId}) + 0 as notificacoes,
       (select count(*) from parcelas_emprestimo where status = 'VENCIDA') + 0 as vencidas,
       (select count(*) from parcelas_emprestimo where status = 'PAGA') + 0 as pagas
   `)
 
+  const atrasos = await countOverdueInstallments()
   const vencidas = toNum(row?.vencidas)
   const pagas = toNum(row?.pagas)
   const total = vencidas + pagas
@@ -28,7 +31,9 @@ export async function getShellData(adminId: string): Promise<{
       propostas: toNum(row?.propostas),
       pagamentos: toNum(row?.pagamentos),
       documentos: toNum(row?.documentos),
-      atrasos: toNum(row?.atrasos),
+      atrasos,
+      contas: toNum(row?.contas),
+      ganhos: toNum(row?.ganhos),
       notificacoes: toNum(row?.notificacoes),
     },
     risk: {
