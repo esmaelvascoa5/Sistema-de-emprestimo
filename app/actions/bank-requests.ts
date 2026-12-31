@@ -8,7 +8,7 @@ import { banco, contaBancaria, documento, pedidoContaBancaria, user } from '@/li
 import { requireAdmin, requireUser } from '@/lib/session'
 import { fail, firstIssue, notify, notifyAdmins, ok } from '@/lib/action-utils'
 import { ibanFromAngolanNba } from '@/lib/angolan-iban'
-import { bankCode, generateSimulatedAccount, validSimulatedNba } from '@/lib/simulated-bank-account'
+import { bankCode } from '@/lib/simulated-bank-account'
 
 export async function requestBankAccount(input: { bancoId: number }) {
   const me = await requireUser()
@@ -44,23 +44,11 @@ export async function lookupBankRequestHolder(input: { pedidoId: number; bi: str
   return { ok: true as const, holder: row }
 }
 
-export async function prepareSimulatedBankAccount(input: { pedidoId: number; bi: string }) {
-  const result = await lookupBankRequestHolder(input)
-  if (!result.ok) return result
-  const code = bankCode(result.holder.banco, result.holder.sigla)
-  if (!code) return { ok: false as const, error: 'Este banco ainda não tem código definido para simulação.' }
-  return { ok: true as const, holder: result.holder, ...generateSimulatedAccount(code) }
-}
-
-export async function completeBankRequest(input: z.infer<typeof completeSchema>) {
-  return saveBankRequest(input, true)
-}
-
 export async function completeIssuedBankRequest(input: z.infer<typeof completeSchema>) {
-  return saveBankRequest(input, false)
+  return saveBankRequest(input)
 }
 
-async function saveBankRequest(input: z.infer<typeof completeSchema>, simulated: boolean) {
+async function saveBankRequest(input: z.infer<typeof completeSchema>) {
   await requireAdmin()
   const parsed = completeSchema.safeParse({ ...input, iban: input.iban.replace(/\s/g, '') })
   if (!parsed.success) return fail(firstIssue(parsed.error))
@@ -72,7 +60,7 @@ async function saveBankRequest(input: z.infer<typeof completeSchema>, simulated:
     const holder = await lookupBankRequestHolder({ pedidoId: d.pedidoId, bi: d.bi })
     if (!holder.ok) return fail(holder.error)
     const code = bankCode(holder.holder.banco, holder.holder.sigla)
-    if (!code || !validSimulatedNba(d.numeroConta, code)) return fail('O NBA simulado não corresponde ao banco ou aos dígitos de controlo.')
+    if (code && !d.numeroConta.startsWith(code)) return fail('O IBAN não corresponde ao banco selecionado.')
     await db.transaction(async (tx) => {
       const [request] = await tx.select().from(pedidoContaBancaria).where(eq(pedidoContaBancaria.id, d.pedidoId)).for('update')
       if (!request || request.estado !== 'PENDENTE') throw new BankRequestConflict('Este pedido já foi processado.')
@@ -81,10 +69,10 @@ async function saveBankRequest(input: z.infer<typeof completeSchema>, simulated:
       const [account] = await tx.insert(contaBancaria).values({
         usuarioId: request.usuarioId, bancoId: request.bancoId, numeroConta: d.numeroConta,
         iban: d.iban, express: d.express || null, tipo: 'CORRENTE',
-        status: 'ATIVA', simulada: simulated,
+        status: 'ATIVA', simulada: false,
       }).$returningId()
       await tx.update(pedidoContaBancaria).set({ estado: 'CONCLUIDO', contaId: account.id }).where(eq(pedidoContaBancaria.id, request.id))
-      await notify(tx, request.usuarioId, simulated ? 'Conta simulada criada' : 'Conta bancária registada',
+      await notify(tx, request.usuarioId, 'Conta bancária registada',
         `Banco ${holder.holder.banco}. NBA ${d.numeroConta}. IBAN ${d.iban}. Os dados estão disponíveis no seu perfil.`)
     })
   } catch (error) {

@@ -60,6 +60,11 @@ export type ContratoPortal = {
   valor_parcela: number
   contraparte_nome: string
   contraparte_sobrenome: string
+  iban_credor: string | null
+  express_credor: string | null
+  banco_credor: string | null
+  ultimo_iban_pagamento: string | null
+  ultimo_express_pagamento: string | null
   pagas: number
   vencidas: number
   pago: number
@@ -271,6 +276,8 @@ export async function getDevedorContratos(userId: string) {
            coalesce(co.quantidade_parcelas, 0) as quantidade_parcelas,
            coalesce(co.valor_parcela, 0) + 0.0 as valor_parcela,
            cred.name as contraparte_nome, cred.sobrenome as contraparte_sobrenome,
+           destino.iban as iban_credor, destino.express as express_credor, banco_destino.nome as banco_credor,
+           ultimo.iban as ultimo_iban_pagamento, ultimo.express as ultimo_express_pagamento,
            (select count(*) from parcelas_emprestimo pa where pa.contrato_emprestimo_id = c.id and pa.status = 'PAGA') + 0 as pagas,
            (select count(*) from parcelas_emprestimo pa where pa.contrato_emprestimo_id = c.id and pa.status = 'VENCIDA') + 0 as vencidas,
            (select coalesce(sum(pa.valor_pago), 0) from parcelas_emprestimo pa where pa.contrato_emprestimo_id = c.id) + 0.0 as pago,
@@ -278,6 +285,17 @@ export async function getDevedorContratos(userId: string) {
            (select min(pa.data_vencimento) from parcelas_emprestimo pa where pa.contrato_emprestimo_id = c.id and pa.status in ('PENDENTE', 'VENCIDA', 'PARCIAL')) as proximo_vencimento
     from contrato_emprestimo c
     join \`user\` cred on cred.id = c.usuario_dinh_id
+    left join conta_bancaria destino on destino.id = (
+      select cb.id from conta_bancaria cb join banco b on b.id = cb.banco_id
+      where cb.usuario_id = c.usuario_dinh_id and cb.status = 'ATIVA' and cb.simulada = false and b.status = 'ATIVO'
+      order by (cb.iban is not null and cb.iban <> '') desc, (cb.express is not null and cb.express <> '') desc, cb.id desc limit 1
+    )
+    left join banco banco_destino on banco_destino.id = destino.banco_id
+    left join pagamento ultimo on ultimo.id = (
+      select pg.id from pagamento pg where pg.contrato_emprestimo_id = c.id
+      and pg.metodo_pagamento in ('TRANSFERENCIA', 'EXPRESS') and pg.status in ('PENDENTE', 'CONFIRMADO')
+      order by pg.id desc limit 1
+    )
     left join condicoes_emprestimo co on co.id = c.condicao_emprestimo_id
     where c.usuario_solicitante_id = ${userId}
     order by c.data_contrato desc

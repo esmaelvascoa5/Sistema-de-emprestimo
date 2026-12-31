@@ -11,6 +11,7 @@ import { requireUser, requireDevedor } from '@/lib/session'
 import { ok, fail, firstIssue, notify, notifyAdmins, today } from '@/lib/action-utils'
 import { createContractFromProposal, LoanStateConflict } from '@/lib/loan-contract'
 import { registerInstallmentPayment } from '@/lib/loan-payment'
+import { ibanFromAngolanNba } from '@/lib/angolan-iban'
 import type { ActionResult } from '@/components/action-button'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -283,7 +284,7 @@ const paySchema = z.object({
   contratoId: z.coerce.number().int().positive(),
   parcelaId: z.coerce.number().int().positive(),
   valor: z.coerce.number().positive('O valor do pagamento deve ser superior a zero.'),
-  metodo: z.enum(['TRANSFERENCIA', 'MULTICAIXA', 'EXPRESS', 'DINHEIRO', 'CHEQUE', 'INTERNO']),
+  metodo: z.enum(['TRANSFERENCIA', 'MULTICAIXA', 'EXPRESS', 'DINHEIRO', 'CHEQUE']),
   iban: z.string().trim().max(40).optional().default(''),
   express: z.string().trim().max(40).optional().default(''),
   referencia: z.string().trim().max(60).optional().default(''),
@@ -305,7 +306,11 @@ export async function lookupCreditorIban(input: z.infer<typeof ibanLookupSchema>
     .where(and(eq(contratoEmprestimo.id, parsed.data.contratoId), eq(contratoEmprestimo.usuarioSolicitanteId, me.id)))
   if (!contract) return { ok: false as const, error: 'Contrato não encontrado.' }
 
-  const normalizedIban = parsed.data.iban.replaceAll(' ', '').toUpperCase()
+  const normalizedIban = parsed.data.iban.replace(/\s/g, '').toUpperCase()
+  if (!/^AO\d{23}$/.test(normalizedIban)) return { ok: false as const, error: 'Indique um IBAN angolano com 25 caracteres.' }
+  if (ibanFromAngolanNba(normalizedIban.slice(4)) !== normalizedIban) {
+    return { ok: false as const, error: 'Os dígitos de controlo do IBAN não correspondem.' }
+  }
   const [account] = await db
     .select({ titular: user.name, sobrenome: user.sobrenome, banco: banco.nome, simulada: contaBancaria.simulada })
     .from(contaBancaria)
@@ -314,13 +319,14 @@ export async function lookupCreditorIban(input: z.infer<typeof ibanLookupSchema>
     .where(
       and(
         eq(contaBancaria.usuarioId, contract.creditorId),
-        eq(contaBancaria.iban, normalizedIban),
+        sql`upper(replace(${contaBancaria.iban}, ' ', '')) = ${normalizedIban}`,
         eq(contaBancaria.status, 'ATIVA'),
         eq(banco.status, 'ATIVO'),
       ),
     )
   if (!account) return { ok: false as const, error: 'IBAN não encontrado numa conta ativa deste credor.' }
-  return { ok: true as const, titular: `${account.titular} ${account.sobrenome}`.trim(), banco: account.banco, simulada: account.simulada }
+  if (account.simulada) return { ok: false as const, error: 'Este IBAN pertence a uma conta fictícia antiga. O credor precisa de registar uma conta emitida pelo banco.' }
+  return { ok: true as const, titular: `${account.titular} ${account.sobrenome}`.trim(), banco: account.banco }
 }
 
 export async function getCreditorExpressAccounts(input: { contratoId: number }) {
@@ -364,6 +370,9 @@ export async function payOwnInstallment(input: z.infer<typeof paySchema>): Promi
   const parsed = paySchema.safeParse(input)
   if (!parsed.success) return fail(firstIssue(parsed.error))
   const data = parsed.data
+  if ((data.metodo === 'TRANSFERENCIA' || data.metodo === 'EXPRESS') && data.referencia.length < 4) {
+    return fail('Indique a referência do pagamento efetuado no banco ou Multicaixa Express.')
+  }
 
   const [contrato] = await db
     .select()
@@ -373,23 +382,11 @@ export async function payOwnInstallment(input: z.infer<typeof paySchema>): Promi
 
   let iban = ''
   let bancoNome = ''
-  if (data.metodo === 'INTERNO') {
-    const [source] = await db.select({ id: contaBancaria.id }).from(contaBancaria)
-      .where(and(eq(contaBancaria.usuarioId, me.id), eq(contaBancaria.status, 'ATIVA'), eq(contaBancaria.simulada, true))).limit(1)
-    const [destination] = await db.select({ iban: contaBancaria.iban, banco: banco.nome }).from(contaBancaria)
-      .innerJoin(banco, eq(banco.id, contaBancaria.bancoId))
-      .where(and(eq(contaBancaria.usuarioId, contrato.usuarioDinhId), eq(contaBancaria.status, 'ATIVA'), eq(contaBancaria.simulada, true), eq(banco.status, 'ATIVO'),
-        data.iban ? eq(contaBancaria.iban, data.iban.replace(/\s/g, '').toUpperCase()) : undefined)).limit(1)
-    if (!source || !destination?.iban) return fail('O devedor e o credor precisam de contas internas fictícias ativas.')
-    iban = destination.iban
-    bancoNome = destination.banco
-  }
   if (data.metodo === 'TRANSFERENCIA') {
-    iban = data.iban.replaceAll(' ', '').toUpperCase()
+    iban = data.iban.replace(/\s/g, '').toUpperCase()
     if (!iban) return fail('Indique o IBAN do credor para confirmar a transferência.')
     const lookup = await lookupCreditorIban({ contratoId: contrato.id, iban })
     if (!lookup.ok) return fail(lookup.error)
-    if (lookup.simulada) return fail('Este IBAN é fictício. Utilize o pagamento interno.')
     bancoNome = lookup.banco
   }
   const numeroExpress = data.express.replace(/[^+\d]/g, '')

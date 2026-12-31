@@ -17,7 +17,7 @@ import { quotePaymentExtension, requestPaymentExtension } from '@/app/actions/ex
 import { formatDate, formatKz, formatPercent, fullName } from '@/lib/format'
 import type { ContratoPortal, ParcelaPortal } from '@/lib/queries/portal'
 
-const METODOS = ['INTERNO', 'TRANSFERENCIA', 'MULTICAIXA', 'EXPRESS', 'DINHEIRO', 'CHEQUE'] as const
+const METODOS = ['TRANSFERENCIA', 'MULTICAIXA', 'EXPRESS', 'DINHEIRO', 'CHEQUE'] as const
 
 const emFalta = (p: ParcelaPortal) =>
   Math.max(0, Math.round((p.valor_principal + p.valor_juros + p.valor_multa - p.valor_pago - p.valor_pendente) * 100) / 100)
@@ -67,6 +67,18 @@ export function DevedorContracts({
                     {formatKz(c.valor_emprestimo)} a {formatPercent(c.taxa_juros, 2)}/mês em {c.quantidade_parcelas}{' '}
                     {c.quantidade_parcelas === 1 ? 'prestação' : 'prestações'} de {formatKz(c.valor_parcela)}
                   </p>
+                  <div className="mt-3 grid gap-1 rounded-lg border p-3 text-sm">
+                    <p className="font-medium">Dados de pagamento do credor</p>
+                    <p>Banco: {c.banco_credor || 'Não registado'}</p>
+                    <p className="break-all">IBAN: {c.iban_credor || 'Não registado'}</p>
+                    <p>Multicaixa Express: {c.express_credor || 'Não registado'}</p>
+                    {(c.ultimo_iban_pagamento || c.ultimo_express_pagamento) && <div className="mt-2 border-t pt-2 text-xs text-muted-foreground">
+                      <p>Destino do último pagamento registado</p>
+                      {c.ultimo_iban_pagamento && <p className="break-all">IBAN: {c.ultimo_iban_pagamento}</p>}
+                      {c.ultimo_express_pagamento && <p>Express: {c.ultimo_express_pagamento}</p>}
+                    </div>}
+                    {!c.iban_credor && !c.express_credor && <p className="text-xs text-muted-foreground">O credor precisa de registar uma conta emitida pelo banco.</p>}
+                  </div>
                 </div>
                 <div className="min-w-44 text-left sm:text-right">
                   <p className="text-xs text-muted-foreground">
@@ -265,15 +277,26 @@ function PayDialog({
   const router = useRouter()
   const falta = emFalta(parcela)
   const [valor, setValor] = React.useState(String(falta))
-  const [metodo, setMetodo] = React.useState<(typeof METODOS)[number]>('INTERNO')
-  const [iban, setIban] = React.useState('')
+  const [metodo, setMetodo] = React.useState<(typeof METODOS)[number]>('TRANSFERENCIA')
+  const [iban, setIban] = React.useState(contrato.iban_credor ?? '')
   const [express, setExpress] = React.useState('')
   const [expressAccounts, setExpressAccounts] = React.useState<{ id: number; express: string | null; banco: string }[]>([])
   const [loadingExpress, setLoadingExpress] = React.useState(false)
-  const [lookup, setLookup] = React.useState<{ iban: string; titular: string; banco: string; simulada: boolean } | null>(null)
+  const [lookup, setLookup] = React.useState<{ iban: string; titular: string; banco: string } | null>(null)
   const [checkingIban, setCheckingIban] = React.useState(false)
   const [referencia, setReferencia] = React.useState('')
   const [pending, setPending] = React.useState(false)
+
+  React.useEffect(() => {
+    if (metodo !== 'TRANSFERENCIA' || !contrato.iban_credor) return
+    let active = true
+    const initial = contrato.iban_credor.replace(/\s/g, '').toUpperCase()
+    setCheckingIban(true)
+    void lookupCreditorIban({ contratoId: contrato.id, iban: initial }).then((result) => {
+      if (active && result.ok) setLookup({ iban: initial, titular: result.titular, banco: result.banco })
+    }).catch(() => {}).finally(() => { if (active) setCheckingIban(false) })
+    return () => { active = false }
+  }, [metodo, contrato.id, contrato.iban_credor])
 
   React.useEffect(() => {
     if (metodo !== 'EXPRESS') return
@@ -288,7 +311,7 @@ function PayDialog({
           return
         }
         setExpressAccounts(result.accounts)
-        setExpress(result.accounts[0]?.express ?? '')
+        setExpress(result.accounts.find((account) => account.express === contrato.express_credor)?.express ?? result.accounts[0]?.express ?? '')
       })
       .catch(() => {
         if (active) {
@@ -298,7 +321,7 @@ function PayDialog({
       })
       .finally(() => active && setLoadingExpress(false))
     return () => { active = false }
-  }, [metodo, contrato.id])
+  }, [metodo, contrato.id, contrato.express_credor])
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -308,13 +331,17 @@ function PayDialog({
       toast.error('Verifique primeiro o IBAN do credor.')
       return
     }
+    if ((metodo === 'TRANSFERENCIA' || metodo === 'EXPRESS') && referencia.trim().length < 4) {
+      toast.error('Indique a referência do pagamento efetuado.')
+      return
+    }
     setPending(true)
     try {
       const result = await payOwnInstallment({
         contratoId: contrato.id,
         parcelaId: parcela.id,
         valor: Number(valor),
-        metodo: metodo === 'TRANSFERENCIA' && lookup?.simulada ? 'INTERNO' : metodo,
+        metodo,
         iban: metodo === 'TRANSFERENCIA' ? normalizedIban : '',
         express: metodo === 'EXPRESS' ? express : '',
         referencia,
@@ -348,7 +375,7 @@ function PayDialog({
         toast.error(result.error)
         return
       }
-      setLookup({ iban: normalizedIban, titular: result.titular, banco: result.banco, simulada: Boolean(result.simulada) })
+      setLookup({ iban: normalizedIban, titular: result.titular, banco: result.banco })
     } catch {
       setLookup(null)
       toast.error('Não foi possível verificar o IBAN.')
@@ -393,7 +420,7 @@ function PayDialog({
               >
                 {METODOS.map((m) => (
                   <option key={m} value={m}>
-                    {m === 'INTERNO' ? 'Pagamento interno fictício' : m === 'TRANSFERENCIA'
+                    {m === 'TRANSFERENCIA'
                       ? 'Transferência'
                       : m === 'MULTICAIXA'
                         ? 'Multicaixa'
@@ -407,7 +434,6 @@ function PayDialog({
               </SelectNative>
             </div>
           </div>
-          {metodo === 'INTERNO' && <p className="rounded-lg border p-3 text-sm text-muted-foreground">Registo fictício para uso no sistema. O pagamento fica pendente de confirmação e não movimenta dinheiro num banco.</p>}
           {metodo === 'TRANSFERENCIA' && (
             <div className="grid gap-2 rounded-lg border border-border bg-muted/30 p-3">
               <Label htmlFor="pay-iban">IBAN do credor</Label>
@@ -433,8 +459,8 @@ function PayDialog({
                   Titular: <strong>{lookup.titular}</strong> · Banco: <strong>{lookup.banco}</strong>
                 </p>
               )}
-              {lookup?.simulada && <p className="text-xs text-muted-foreground">Conta fictícia validada no sistema. O pagamento será registado como interno, sem transferência bancária real.</p>}
               <p className="text-xs text-muted-foreground">O IBAN tem de pertencer ao credor associado a este contrato.</p>
+              <p className="text-xs text-muted-foreground">Efetue a transferência no seu banco e registe a referência aqui. O credor confirma a receção no sistema.</p>
             </div>
           )}
           {metodo === 'EXPRESS' && (
@@ -450,12 +476,13 @@ function PayDialog({
             </div>
           )}
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="pay-ref">Referência (opcional)</Label>
+            <Label htmlFor="pay-ref">Referência do pagamento {metodo === 'TRANSFERENCIA' || metodo === 'EXPRESS' ? '' : '(opcional)'}</Label>
             <Input
               id="pay-ref"
               value={referencia}
               onChange={(e) => setReferencia(e.target.value)}
               maxLength={60}
+              required={metodo === 'TRANSFERENCIA' || metodo === 'EXPRESS'}
               placeholder="N.º de transferência ou comprovativo"
               className="h-9 bg-background"
             />
@@ -466,7 +493,7 @@ function PayDialog({
             </Button>
             <Button type="submit" disabled={pending}>
               {pending ? <Loader2Icon className="size-4 animate-spin" /> : <BanknoteIcon className="size-4" />}
-              Confirmar pagamento
+              Registar pagamento efetuado
             </Button>
           </DialogFooter>
         </form>

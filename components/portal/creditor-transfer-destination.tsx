@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
-type Account = { id: number; iban: string; banco: string; titular: string; simulada: boolean }
+type Account = { id: number; iban: string; banco: string; titular: string }
 
 export function CreditorTransferDestination({ contratoId }: { contratoId: number }) {
   const [open, setOpen] = React.useState(false)
@@ -48,7 +48,7 @@ export function CreditorTransferDestination({ contratoId }: { contratoId: number
         if (account) { setIban(account.iban); setVerified(null); setMessage('') }
       }}>
         <option value="">Selecionar conta</option>
-        {accounts.map((account) => <option key={account.id} value={account.id}>{account.banco} · {account.iban}{account.simulada ? ' · Interna fictícia' : ''}</option>)}
+        {accounts.map((account) => <option key={account.id} value={account.id}>{account.banco} · {account.iban}</option>)}
       </select>
     </label>}
     <Label htmlFor={`transfer-iban-${contratoId}`}>IBAN do devedor</Label>
@@ -61,7 +61,6 @@ export function CreditorTransferDestination({ contratoId }: { contratoId: number
       <p className="font-medium">Conta registada validada</p>
       <p>{verified.titular} · {verified.banco}</p>
       <p>{verified.iban}</p>
-      {verified.simulada && <p className="mt-1 text-muted-foreground">Conta fictícia para uso interno. Não permite transferência bancária real.</p>}
     </div>}
     <p className="text-xs text-muted-foreground">A verificação compara o IBAN com o registo do devedor no sistema. Não confirma a existência da conta num banco.</p>
     <Button type="button" variant="ghost" size="sm" onClick={() => { setOpen(false); setVerified(null); setIban('') }}>Fechar</Button>
