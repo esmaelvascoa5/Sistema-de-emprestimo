@@ -122,7 +122,7 @@ const createSchema = z.object({
 
 export async function createLoanRequest(input: z.infer<typeof createSchema>): Promise<ActionResult> {
   const me = await requireDevedor()
-  if (await hasActiveLoanPenalty(me.id)) return fail('Existe uma penalização em vigor. Não pode solicitar empréstimos durante este período.')
+  if (await hasActiveLoanPenalty(me.id)) return fail('A conta está suspensa ou possui uma penalização em vigor. Não pode solicitar empréstimos neste momento.')
   const parsed = createSchema.safeParse(input)
   if (!parsed.success) return fail(firstIssue(parsed.error))
   const d = parsed.data

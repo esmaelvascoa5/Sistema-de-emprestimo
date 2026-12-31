@@ -15,7 +15,6 @@ export function IncomeDocuments({ rows }: { rows: IncomeDocument[] }) {
         <div className="min-w-0 flex-1"><p className="font-medium">{row.name}</p>
           <p className="text-xs text-muted-foreground">{row.tipo.replaceAll('_', ' ')}{row.pedidoId ? ` · Pedido ${row.pedidoId}` : ' · Registo'}</p></div>
         <StatusBadge status={row.status} />
-        <a className="text-sm text-primary underline" href={`/api/admin/comprovativos/${row.id}`} target="_blank" rel="noopener noreferrer">Abrir ficheiro</a>
         {row.status === 'PENDENTE' && <>
           <ActionButton size="sm" action={() => reviewIncomeDocument({ id: row.id, status: 'VALIDADO' })}>Validar</ActionButton>
           <ActionButton size="sm" variant="outline" action={() => reviewIncomeDocument({ id: row.id, status: 'REJEITADO' })}>Rejeitar</ActionButton>

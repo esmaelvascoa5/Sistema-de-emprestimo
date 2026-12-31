@@ -44,7 +44,7 @@ export function DevedorRequests({ rows, blocked = false }: { rows: PedidoPortal[
           Novo pedido
         </Button>
       </div>
-      {blocked && <p role="status" className="mb-4 rounded-lg border p-3 text-sm">Existe uma penalização em vigor. Novos pedidos ficam indisponíveis durante este período.</p>}
+      {blocked && <p role="status" className="mb-4 rounded-lg border p-3 text-sm">A conta está suspensa ou possui uma penalização em vigor. Novos pedidos estão indisponíveis.</p>}
 
       {rows.length === 0 ? (
         <EmptyState

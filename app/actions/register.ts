@@ -44,7 +44,7 @@ const schema = z
     message: 'As palavras-passe não coincidem.',
     path: ['confirmPassword'],
   })
-  .refine((d) => Boolean(d.comprovativoTipo && d.comprovativoArquivo && documentNumberPattern.test(d.comprovativoNumero ?? '')), {
+  .refine((d) => d.tipo !== 'DEVEDOR' || Boolean(d.comprovativoTipo && d.comprovativoArquivo && documentNumberPattern.test(d.comprovativoNumero ?? '')), {
     message: 'Indique o tipo, o número no formato do NIF e anexe o comprovativo.',
     path: ['comprovativoNumero'],
   })
@@ -109,7 +109,7 @@ export async function registerAccount(input: z.infer<typeof schema>): Promise<Ac
         emailVerified: true,
         telefone: d.telefone || null,
         nif: d.nif || null,
-        rendimentoMensal: d.rendimentoMensal === undefined ? null : String(d.rendimentoMensal),
+        rendimentoMensal: d.tipo !== 'DEVEDOR' || d.rendimentoMensal === undefined ? null : String(d.rendimentoMensal),
         despesasMensais: null,
         tipo: d.tipo,
         status: 'PENDENTE',
@@ -124,7 +124,7 @@ export async function registerAccount(input: z.infer<typeof schema>): Promise<Ac
         imageTras,
         status: 'PENDENTE',
       })
-      if (incomeFile && d.comprovativoTipo) {
+      if (d.tipo === 'DEVEDOR' && incomeFile && d.comprovativoTipo) {
         await tx.insert(comprovativoRendimento).values({
           usuarioId: id, tipo: d.comprovativoTipo, numero: d.comprovativoNumero, arquivo: incomeFile,
         })

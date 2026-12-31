@@ -71,7 +71,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
       { href: '/pagamentos', label: 'Pagamentos', icon: BanknoteIcon, badge: 'pagamentos' },
       { href: '/atrasos', label: 'Cobrança', icon: AlarmClockIcon, badge: 'atrasos', tone: 'bad' },
       { href: '/penalizacoes', label: 'Penalizações', icon: GavelIcon },
-      { href: '/ganhos', label: 'Ganhos da plataforma', icon: CircleDollarSignIcon, badge: 'ganhos' },
+      { href: '/ganhos', label: 'Ganhos da plataforma', icon: CircleDollarSignIcon },
     ],
   },
   {
