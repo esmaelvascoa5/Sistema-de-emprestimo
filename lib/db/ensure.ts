@@ -299,6 +299,18 @@ async function initializeSchema() {
       unique key uq_receita_pagamento (pagamento_id),
       index idx_receita_contrato (contrato_id)
     )`)
+    for (const [table, column] of [
+      ['politica_mora', 'taxa_diaria_extensao'],
+      ['pedido_extensao_pagamento', 'valor_encargo'],
+      ['pedido_extensao_pagamento', 'valor_total'],
+    ]) {
+      const [columns] = await connection.query(
+        'select 1 from information_schema.columns where table_schema = database() and table_name = ? and column_name = ? limit 1',
+        [table, column],
+      )
+      if (Array.isArray(columns) && columns.length) continue
+      await connection.query(`alter table \`${table}\` add column \`${column}\` decimal(${column === 'taxa_diaria_extensao' ? '7,3' : '15,2'}) not null default 0`)
+    }
     await connection.query(`create table if not exists pedido_reestruturacao (
       id int not null auto_increment primary key,
       contrato_id int not null,

@@ -3,11 +3,11 @@
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '@/lib/db'
-import { condicoesEmprestimo, contratoEmprestimo, pedidoExtensaoPagamento, parcelasEmprestimo } from '@/lib/db/schema'
+import { contratoEmprestimo, pedidoExtensaoPagamento, parcelasEmprestimo, politicaMora, penalizacao } from '@/lib/db/schema'
 import { requireCredor, requireDevedor } from '@/lib/session'
 import { fail, firstIssue, notify, notifyAdmins, ok, today } from '@/lib/action-utils'
 import type { ActionResult } from '@/components/action-button'
-import { calculateExtensionFee } from '@/lib/extension-fee'
+import { calculateExtensionFee, extensionWarningReason } from '@/lib/extension-fee'
 
 const requestSchema = z.object({
   parcelaId: z.coerce.number().int().positive(),
@@ -23,10 +23,10 @@ export async function quotePaymentExtension(input: { parcelaId: number; dataSoli
   if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== parsed.data.dataSolicitada || parsed.data.dataSolicitada <= today()) {
     return { ok: false as const, error: 'Escolha uma data futura válida.' }
   }
-  const [row] = await db.select({ parcela: parcelasEmprestimo, contrato: contratoEmprestimo, condicao: condicoesEmprestimo })
+  const [row] = await db.select({ parcela: parcelasEmprestimo, contrato: contratoEmprestimo, policy: politicaMora })
     .from(parcelasEmprestimo)
     .innerJoin(contratoEmprestimo, eq(contratoEmprestimo.id, parcelasEmprestimo.contratoEmprestimoId))
-    .leftJoin(condicoesEmprestimo, eq(condicoesEmprestimo.id, contratoEmprestimo.condicaoEmprestimoId))
+    .leftJoin(politicaMora, eq(politicaMora.contratoId, contratoEmprestimo.id))
     .where(eq(parcelasEmprestimo.id, parsed.data.parcelaId))
   if (!row || row.contrato.usuarioSolicitanteId !== me.id || row.parcela.status === 'PAGA') {
     return { ok: false as const, error: 'Prestação indisponível.' }
@@ -35,7 +35,8 @@ export async function quotePaymentExtension(input: { parcelaId: number; dataSoli
   if (due > today() || parsed.data.dataSolicitada <= due) return { ok: false as const, error: 'A extensão só está disponível no vencimento ou depois.' }
   return { ok: true as const, ...calculateExtensionFee({
     principal: Number(row.parcela.valorPrincipal), juros: Number(row.parcela.valorJuros),
-    pago: Number(row.parcela.valorPago), taxaDiaria: 0,
+    pago: Number(row.parcela.valorPago), multa: Number(row.parcela.valorMulta),
+    taxaDiaria: row.policy?.referenciaAcordo ? Number(row.policy.taxaDiariaExtensao) : 0,
     vencimento: due, novaData: parsed.data.dataSolicitada,
   }) }
 }
@@ -50,10 +51,10 @@ export async function requestPaymentExtension(input: z.infer<typeof requestSchem
     return fail('Escolha uma nova data de pagamento futura.')
   }
 
-  const [row] = await db.select({ parcela: parcelasEmprestimo, contrato: contratoEmprestimo, condicao: condicoesEmprestimo })
+  const [row] = await db.select({ parcela: parcelasEmprestimo, contrato: contratoEmprestimo, policy: politicaMora })
     .from(parcelasEmprestimo)
     .innerJoin(contratoEmprestimo, eq(contratoEmprestimo.id, parcelasEmprestimo.contratoEmprestimoId))
-    .leftJoin(condicoesEmprestimo, eq(condicoesEmprestimo.id, contratoEmprestimo.condicaoEmprestimoId))
+    .leftJoin(politicaMora, eq(politicaMora.contratoId, contratoEmprestimo.id))
     .where(eq(parcelasEmprestimo.id, data.parcelaId))
   if (!row || row.contrato.usuarioSolicitanteId !== me.id) return fail('Prestação não encontrada.')
   if (row.parcela.status === 'PAGA' || new Date(row.parcela.dataVencimento).toISOString().slice(0, 10) > today()) {
@@ -64,7 +65,8 @@ export async function requestPaymentExtension(input: z.infer<typeof requestSchem
   }
   const quote = calculateExtensionFee({
     principal: Number(row.parcela.valorPrincipal), juros: Number(row.parcela.valorJuros),
-    pago: Number(row.parcela.valorPago), taxaDiaria: 0,
+    pago: Number(row.parcela.valorPago), multa: Number(row.parcela.valorMulta),
+    taxaDiaria: row.policy?.referenciaAcordo ? Number(row.policy.taxaDiariaExtensao) : 0,
     vencimento: row.parcela.dataVencimento.toISOString().slice(0, 10), novaData: data.dataSolicitada,
   })
 
@@ -80,6 +82,8 @@ export async function requestPaymentExtension(input: z.infer<typeof requestSchem
       credorId: row.contrato.usuarioDinhId,
       dataSolicitada: data.dataSolicitada,
       motivo: data.motivo,
+      valorEncargo: String(quote.fee),
+      valorTotal: String(quote.total),
       estado: 'PENDENTE',
     })
     await notify(tx, row.contrato.usuarioDinhId, 'Pedido para estender vencimento',
@@ -117,11 +121,21 @@ export async function decidePaymentExtension(input: z.infer<typeof decisionSchem
       if (!parcela || parcela.status === 'PAGA') throw new Error('Prestação indisponível para extensão.')
       await tx.update(parcelasEmprestimo).set({
         dataVencimento: new Date(`${request.dataSolicitada}T12:00:00.000Z`),
+        valorMulta: String(Math.round((Number(parcela.valorMulta) + Number(current.valorEncargo)) * 100) / 100),
         status: parcela?.status === 'PARCIAL' ? 'PARCIAL' : 'PENDENTE',
       }).where(eq(parcelasEmprestimo.id, request.parcelaId))
       const remainingOverdue = await tx.select({ id: parcelasEmprestimo.id }).from(parcelasEmprestimo)
         .where(and(eq(parcelasEmprestimo.contratoEmprestimoId, request.contratoId), eq(parcelasEmprestimo.status, 'VENCIDA')))
       if (remainingOverdue.length === 0) await tx.update(contratoEmprestimo).set({ status: 'ATIVO' }).where(eq(contratoEmprestimo.id, request.contratoId))
+    } else {
+      const [parcela] = await tx.select().from(parcelasEmprestimo).where(eq(parcelasEmprestimo.id, request.parcelaId)).for('update')
+      if (parcela && parcela.status !== 'PAGA' && parcela.dataVencimento.toISOString().slice(0, 10) < today() &&
+        Number(parcela.valorPrincipal) + Number(parcela.valorJuros) + Number(parcela.valorMulta) > Number(parcela.valorPago)) {
+        await tx.insert(penalizacao).values({ usuarioId: request.devedorId, tipo: 'ADVERTENCIA', status: 'ATIVA',
+          dataInicio: today(), dataFim: null, motivo: extensionWarningReason(request.id) })
+        await notify(tx, request.devedorId, 'Advertência por prestação vencida',
+          'A extensão foi recusada e a prestação está vencida. Não poderá solicitar novos empréstimos até regularizar esta prestação.')
+      }
     }
     await notify(tx, request.devedorId, data.aceitar ? 'Extensão de pagamento aceite' : 'Extensão de pagamento recusada',
       data.aceitar

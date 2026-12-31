@@ -200,13 +200,13 @@ function ExtensionDialog({ parcela, onClose }: { parcela: ParcelaPortal; onClose
   const [data, setData] = React.useState('')
   const [motivo, setMotivo] = React.useState('')
   const [pending, setPending] = React.useState(false)
-  const [quote, setQuote] = React.useState<{ date: string; fee: number; days: number } | null>(null)
+  const [quote, setQuote] = React.useState<{ date: string; fee: number; days: number; total: number } | null>(null)
   async function calculate() {
     setPending(true)
     try {
       const result = await quotePaymentExtension({ parcelaId: parcela.id, dataSolicitada: data })
       if (!result.ok) { toast.error(result.error); setQuote(null); return }
-      setQuote({ date: data, fee: result.fee, days: result.days })
+      setQuote({ date: data, fee: result.fee, days: result.days, total: result.total })
     } catch { toast.error('Não foi possível calcular o custo.') } finally { setPending(false) }
   }
   async function submit(event: React.FormEvent) {
@@ -223,7 +223,7 @@ function ExtensionDialog({ parcela, onClose }: { parcela: ParcelaPortal; onClose
     <form onSubmit={submit} className="space-y-4">
       <div className="space-y-1.5"><Label htmlFor="extension-date">Nova data pretendida</Label><Input id="extension-date" type="date" min={tomorrow} required value={data} onChange={(e) => { setData(e.target.value); setQuote(null) }} /></div>
       <Button type="button" variant="outline" disabled={!data || pending} onClick={() => void calculate()}>Calcular custo da extensão</Button>
-      {quote?.date === data && <p role="status" className="text-sm">Custo estimado para {quote.days} dias — {formatKz(quote.fee)}. Sem cobrança automática de encargos de extensão.</p>}
+      {quote?.date === data && <div role="status" className="space-y-1 text-sm"><p>Dias adicionais: {quote.days}</p><p>Encargo acordado: {formatKz(quote.fee, true)}</p><p className="font-semibold">Total a pagar: {formatKz(quote.total, true)}</p></div>}
       <div className="space-y-1.5"><Label htmlFor="extension-reason">Motivo</Label><Textarea id="extension-reason" required minLength={10} maxLength={1000} rows={4} value={motivo} onChange={(e) => setMotivo(e.target.value)} /></div>
       <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Cancelar</Button><Button type="submit" disabled={pending || quote?.date !== data || !data || motivo.trim().length < 10}>Enviar ao credor</Button></DialogFooter>
     </form>

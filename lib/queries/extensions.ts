@@ -9,6 +9,8 @@ export async function getCreditorExtensionRequests(creditorId: string) {
     numeroParcela: parcelasEmprestimo.numeroParcelas,
     vencimentoActual: parcelasEmprestimo.dataVencimento,
     dataSolicitada: pedidoExtensaoPagamento.dataSolicitada,
+    valorEncargo: pedidoExtensaoPagamento.valorEncargo,
+    valorTotal: pedidoExtensaoPagamento.valorTotal,
     motivo: pedidoExtensaoPagamento.motivo,
     estado: pedidoExtensaoPagamento.estado,
     devedor: user.name,

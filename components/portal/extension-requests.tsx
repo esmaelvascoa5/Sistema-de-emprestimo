@@ -5,10 +5,11 @@ import { useRouter } from 'next/navigation'
 import { CheckIcon, XIcon } from 'lucide-react'
 import { sweetAlert as toast } from '@/components/sweet-alert'
 import { decidePaymentExtension } from '@/app/actions/extensions'
+import { formatKz } from '@/lib/format'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 
-type Row = { id: number; contrato: string; numeroParcela: number; vencimentoActual: Date | string; dataSolicitada: string; motivo: string; estado: string; devedor: string; sobrenome: string }
+type Row = { id: number; contrato: string; numeroParcela: number; vencimentoActual: Date | string; dataSolicitada: string; motivo: string; estado: string; devedor: string; sobrenome: string; valorEncargo: string; valorTotal: string }
 
 export function ExtensionRequests({ rows }: { rows: Row[] }) {
   const router = useRouter()
@@ -28,6 +29,7 @@ export function ExtensionRequests({ rows }: { rows: Row[] }) {
     <h2 className="font-semibold">{row.contrato} · prestação {row.numeroParcela}</h2>
     <p className="mt-1 text-sm text-muted-foreground">Devedor: {row.devedor} {row.sobrenome}. Vencimento: {new Date(row.vencimentoActual).toISOString().slice(0, 10)}. Nova data pedida: {row.dataSolicitada}.</p>
     <p className="mt-3 whitespace-pre-wrap text-sm">{row.motivo}</p>
+    <p className="mt-2 text-sm">Encargo proposto {formatKz(row.valorEncargo, true)} · Total proposto {formatKz(row.valorTotal, true)}</p>
     <Textarea className="mt-3" value={reply[row.id] ?? ''} onChange={(e) => setReply((old) => ({ ...old, [row.id]: e.target.value }))} placeholder="Resposta ao devedor" maxLength={1000} />
     <div className="mt-3 flex gap-2">
       <Button disabled={pending === row.id} onClick={() => void decide(row.id, true)}><CheckIcon className="size-4"/>Aceitar nova data</Button>

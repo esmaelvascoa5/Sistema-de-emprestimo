@@ -6,11 +6,14 @@ import {
   pagamento,
   parcelasEmprestimo,
   participantesEmprestimo,
+  pedidoExtensaoPagamento,
+  penalizacao,
   receitaPlataforma,
 } from '@/lib/db/schema'
 import type { Tx } from '@/lib/action-utils'
 import { today } from '@/lib/action-utils'
 import { addCalendarDays } from '@/lib/penalty-dates'
+import { extensionWarningReason } from '@/lib/extension-fee'
 
 function round2(n: number) {
   return Math.round(n * 100) / 100
@@ -56,10 +59,18 @@ export async function applyPaymentEffects(tx: Tx, pagamentoId: number) {
       const novoStatus = valor >= emFalta ? 'PAGA' : 'PARCIAL'
       await tx
         .update(parcelasEmprestimo)
-        .set({ valorPago: String(Math.min(pago, emFalta)), status: novoStatus })
+        .set({ valorPago: String(Math.min(pago, Number(parcela.valorPrincipal) + Number(parcela.valorJuros) + Number(parcela.valorMulta))), status: novoStatus })
         .where(eq(parcelasEmprestimo.id, parcela.id))
 
       if (novoStatus === 'PAGA') {
+        const recusados = await tx.select({ id: pedidoExtensaoPagamento.id }).from(pedidoExtensaoPagamento)
+          .where(and(eq(pedidoExtensaoPagamento.parcelaId, parcela.id), eq(pedidoExtensaoPagamento.estado, 'RECUSADA')))
+        for (const pedido of recusados) {
+          await tx.update(penalizacao).set({ status: 'LEVANTADA' }).where(and(
+            eq(penalizacao.usuarioId, pg.usuarioSolicitanteId), eq(penalizacao.tipo, 'ADVERTENCIA'),
+            eq(penalizacao.status, 'ATIVA'), eq(penalizacao.motivo, extensionWarningReason(pedido.id)),
+          ))
+        }
         await tx
           .update(atrasoEmprestimo)
           .set({ status: 'REGULARIZADO' })

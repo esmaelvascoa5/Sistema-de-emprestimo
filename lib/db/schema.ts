@@ -234,6 +234,7 @@ export const politicaMora = mysqlTable('politica_mora', {
   contratoId: int('contrato_id').primaryKey(),
   diasTolerancia: int('dias_tolerancia').notNull().default(0),
   percentualMulta: amount('percentual_multa', 7, 3).notNull().default('0'),
+  taxaDiariaExtensao: amount('taxa_diaria_extensao', 7, 3).notNull().default('0'),
   referenciaAcordo: varchar('referencia_acordo', { length: 191 }).notNull(),
 })
 
@@ -262,6 +263,8 @@ export const pedidoExtensaoPagamento = mysqlTable('pedido_extensao_pagamento', {
   credorId: userId('credor_id').notNull(),
   dataSolicitada: date('data_solicitada', { mode: 'string' }).notNull(),
   motivo: text('motivo').notNull(),
+  valorEncargo: amount('valor_encargo').notNull().default('0'),
+  valorTotal: amount('valor_total').notNull().default('0'),
   estado: status('estado').notNull().default('PENDENTE'),
   resposta: text('resposta'),
   criadoEm: datetime('criado_em').notNull().default(sql`CURRENT_TIMESTAMP`),

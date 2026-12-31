@@ -24,6 +24,7 @@ export default async function ContratosPage() {
            coalesce(co.multa_atraso, 0) + 0.0 as multa_atraso,
            coalesce(co.taxa_atraso, 0) + 0.0 as taxa_atraso,
            pm.dias_tolerancia, pm.percentual_multa + 0.0 as percentual_multa, pm.referencia_acordo,
+           pm.taxa_diaria_extensao + 0.0 as taxa_diaria_extensao,
            (select count(*) from parcelas_emprestimo pa where pa.contrato_emprestimo_id = c.id) + 0 as n_parcelas,
            (select count(*) from parcelas_emprestimo pa where pa.contrato_emprestimo_id = c.id and pa.status = 'PAGA') + 0 as pagas,
            (select count(*) from parcelas_emprestimo pa where pa.contrato_emprestimo_id = c.id and pa.status = 'VENCIDA') + 0 as vencidas,
