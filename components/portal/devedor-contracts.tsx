@@ -87,36 +87,31 @@ export function DevedorContracts({
                 </div>
               </div>
 
-              {(() => {
-                const ibanAtual = c.iban_credor?.trim()
-                const ibanAnterior = c.ultimo_iban_pagamento?.trim()
-                const expressAtual = c.express_credor?.trim()
-                const expressAnterior = c.ultimo_express_pagamento?.trim()
-                const dados = [
-                  ...(ibanAtual ? [{ label: 'IBAN do credor', value: ibanAtual, iban: true }] : []),
-                  ...(ibanAnterior && ibanAnterior.replace(/\s/g, '').toUpperCase() !== ibanAtual?.replace(/\s/g, '').toUpperCase()
-                    ? [{ label: 'IBAN do último pagamento', value: ibanAnterior, iban: true }] : []),
-                  ...(expressAtual ? [{ label: 'Multicaixa Express', value: expressAtual, iban: false }] : []),
-                  ...(expressAnterior && expressAnterior !== expressAtual
-                    ? [{ label: 'Express do último pagamento', value: expressAnterior, iban: false }] : []),
-                ]
-                if (!dados.length) return null
-                return (
-                  <section className="px-5 py-4">
-                    <h3 className="text-sm font-semibold">Dados de pagamento</h3>
-                    <dl className="mt-3 grid gap-x-8 gap-y-3 sm:grid-cols-2">
-                      {dados.map(({ label, value, iban }) => (
-                        <div key={label} className="min-w-0">
-                          <dt className="text-xs text-muted-foreground">{label}</dt>
-                          <dd className="mt-1 break-words font-mono text-sm font-medium tabular-nums">
-                            {iban ? value.replace(/\s/g, '').toUpperCase().replace(/(.{4})/g, '$1 ').trim() : value}
-                          </dd>
+              {c.contas_credor.some((conta) => conta.iban || conta.express) && (
+                <section className="px-5 py-4">
+                  <h3 className="text-sm font-semibold">Dados de pagamento do credor</h3>
+                  <ul className="mt-3 divide-y divide-border">
+                    {c.contas_credor.filter((conta) => conta.iban || conta.express).map((conta) => (
+                      <li key={conta.id} className="py-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-medium">{conta.banco}</span>
+                          <StatusBadge status={conta.status} />
                         </div>
-                      ))}
-                    </dl>
-                  </section>
-                )
-              })()}
+                        <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+                          {conta.iban && <div className="min-w-0">
+                            <dt className="text-xs text-muted-foreground">IBAN</dt>
+                            <dd className="break-words font-mono text-sm tabular-nums">{conta.iban.replace(/\s/g, '').toUpperCase().replace(/(.{4})/g, '$1 ').trim()}</dd>
+                          </div>}
+                          {conta.express && <div>
+                            <dt className="text-xs text-muted-foreground">Multicaixa Express</dt>
+                            <dd className="font-mono text-sm tabular-nums">{conta.express}</dd>
+                          </div>}
+                        </dl>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
 
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">

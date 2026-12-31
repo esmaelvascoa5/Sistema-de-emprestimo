@@ -65,6 +65,7 @@ export type ContratoPortal = {
   iban_credor: string | null
   express_credor: string | null
   banco_credor: string | null
+  contas_credor: { id: number; banco: string; iban: string | null; express: string | null; status: string; simulada: boolean }[]
   ultimo_iban_pagamento: string | null
   ultimo_express_pagamento: string | null
   pagas: number
@@ -271,7 +272,7 @@ export async function getDevedorPropostas(userId: string) {
 }
 
 export async function getDevedorContratos(userId: string) {
-  const contratos = await rows<Omit<ContratoPortal, 'iban_credor' | 'express_credor' | 'banco_credor' | 'ultimo_iban_pagamento' | 'ultimo_express_pagamento'> & { credor_id: string }>(sql`
+  const contratos = await rows<Omit<ContratoPortal, 'iban_credor' | 'express_credor' | 'banco_credor' | 'contas_credor' | 'ultimo_iban_pagamento' | 'ultimo_express_pagamento'> & { credor_id: string }>(sql`
     select c.id, c.numero_contrato, c.valor_emprestimo + 0.0 as valor_emprestimo, c.status,
            c.data_contrato as data_contrato, c.data_vencimento as data_vencimento,
            coalesce(co.taxa_juros, 0) + 0.0 as taxa_juros,
@@ -294,9 +295,9 @@ export async function getDevedorContratos(userId: string) {
   const credores = [...new Set(contratos.map((contrato) => contrato.credor_id))]
   const ids = contratos.map((contrato) => contrato.id)
   const [contas, pagamentos] = await Promise.all([
-    db.select({ usuarioId: contaBancaria.usuarioId, iban: contaBancaria.iban, express: contaBancaria.express, banco: banco.nome })
+    db.select({ id: contaBancaria.id, usuarioId: contaBancaria.usuarioId, iban: contaBancaria.iban, express: contaBancaria.express, banco: banco.nome, status: contaBancaria.status, simulada: contaBancaria.simulada })
       .from(contaBancaria).innerJoin(banco, eq(banco.id, contaBancaria.bancoId))
-      .where(and(inArray(contaBancaria.usuarioId, credores), eq(contaBancaria.status, 'ATIVA'), eq(contaBancaria.simulada, false), eq(banco.status, 'ATIVO')))
+      .where(inArray(contaBancaria.usuarioId, credores))
       .orderBy(desc(contaBancaria.id)),
     db.select({ contratoId: pagamento.contratoEmprestimoId, iban: pagamento.iban, express: pagamento.express })
       .from(pagamento)
@@ -304,7 +305,12 @@ export async function getDevedorContratos(userId: string) {
       .orderBy(desc(pagamento.id)),
   ])
   const contasPorCredor = new Map<string, (typeof contas)[number]>()
+  const todasPorCredor = new Map<string, typeof contas>()
   for (const conta of contas) {
+    const lista = todasPorCredor.get(conta.usuarioId) ?? []
+    lista.push(conta)
+    todasPorCredor.set(conta.usuarioId, lista)
+    if (conta.status !== 'ATIVA' || conta.simulada) continue
     const atual = contasPorCredor.get(conta.usuarioId)
     if (!atual || (!atual.iban && conta.iban) || (!!atual.iban === !!conta.iban && !atual.express && conta.express)) {
       contasPorCredor.set(conta.usuarioId, conta)
@@ -317,7 +323,8 @@ export async function getDevedorContratos(userId: string) {
   return contratos.map(({ credor_id, ...contrato }) => {
     const conta = contasPorCredor.get(credor_id)
     const pagamento = pagamentosPorContrato.get(contrato.id)
-    return { ...contrato, iban_credor: conta?.iban ?? null, express_credor: conta?.express ?? null,
+    return { ...contrato, contas_credor: (todasPorCredor.get(credor_id) ?? []).map(({ id, banco, iban, express, status, simulada }) => ({ id, banco, iban, express, status, simulada })),
+      iban_credor: conta?.iban ?? null, express_credor: conta?.express ?? null,
       banco_credor: conta?.banco ?? null, ultimo_iban_pagamento: pagamento?.iban ?? null,
       ultimo_express_pagamento: pagamento?.express ?? null }
   })

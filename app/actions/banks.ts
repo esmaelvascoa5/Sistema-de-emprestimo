@@ -83,6 +83,7 @@ export async function createAccount(input: z.infer<typeof accountSchema>): Promi
     express: d.express.replace(/[^+\d]/g, '') || null,
     tipo: d.tipo,
     status: 'ATIVA',
+    simulada: false,
   })
   return ok('Conta bancária registada.')
 }
@@ -144,6 +145,7 @@ export async function createOwnBankAccount(input: z.infer<typeof ownAccountSchem
     express: express || null,
     tipo: data.tipo,
     status: 'ATIVA',
+    simulada: false,
   })
   return ok('Conta bancária registada.')
 }
