@@ -36,7 +36,7 @@ export async function quotePaymentExtension(input: { parcelaId: number; dataSoli
   return { ok: true as const, ...calculateExtensionFee({
     principal: Number(row.parcela.valorPrincipal), juros: Number(row.parcela.valorJuros),
     pago: Number(row.parcela.valorPago), multa: Number(row.parcela.valorMulta),
-    taxaDiaria: row.policy?.referenciaAcordo ? Number(row.policy.taxaDiariaExtensao) : 0,
+    agreed: Boolean(row.policy?.extensaoSemanalAcordada && row.policy.referenciaAcordo),
     vencimento: due, novaData: parsed.data.dataSolicitada,
   }) }
 }
@@ -66,7 +66,7 @@ export async function requestPaymentExtension(input: z.infer<typeof requestSchem
   const quote = calculateExtensionFee({
     principal: Number(row.parcela.valorPrincipal), juros: Number(row.parcela.valorJuros),
     pago: Number(row.parcela.valorPago), multa: Number(row.parcela.valorMulta),
-    taxaDiaria: row.policy?.referenciaAcordo ? Number(row.policy.taxaDiariaExtensao) : 0,
+    agreed: Boolean(row.policy?.extensaoSemanalAcordada && row.policy.referenciaAcordo),
     vencimento: row.parcela.dataVencimento.toISOString().slice(0, 10), novaData: data.dataSolicitada,
   })
 

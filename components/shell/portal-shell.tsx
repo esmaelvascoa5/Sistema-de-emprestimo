@@ -9,11 +9,9 @@ import {
   HandshakeIcon,
   FileSignatureIcon,
   BanknoteIcon,
-  BellIcon,
   MessageSquareWarningIcon,
   MenuIcon,
   LogOutIcon,
-  UserRoundIcon,
   LandmarkIcon,
   CalendarClockIcon,
   ChevronDownIcon,
@@ -63,13 +61,6 @@ const NAV: Record<PortalRole, { title: string; items: NavItem[] }[]> = {
         { href: '/devedor/relatorios', label: 'Relatórios', icon: FileTextIcon },
       ],
     },
-    {
-      title: 'Conta',
-      items: [
-        { href: '/devedor/notificacoes', label: 'Notificações', icon: BellIcon, badge: 'notificacoes' },
-        { href: '/devedor/perfil', label: 'O meu perfil', icon: UserRoundIcon },
-      ],
-    },
   ],
   CREDOR: [
     {
@@ -83,13 +74,6 @@ const NAV: Record<PortalRole, { title: string; items: NavItem[] }[]> = {
         { href: '/credor/extensoes', label: 'Extensões de vencimento', icon: CalendarClockIcon },
         { href: '/credor/pagamentos', label: 'Pagamentos recebidos', icon: BanknoteIcon },
         { href: '/credor/relatorios', label: 'Relatórios', icon: FileTextIcon },
-      ],
-    },
-    {
-      title: 'Conta',
-      items: [
-        { href: '/credor/notificacoes', label: 'Notificações', icon: BellIcon, badge: 'notificacoes' },
-        { href: '/credor/perfil', label: 'O meu perfil', icon: UserRoundIcon },
       ],
     },
   ],
@@ -133,8 +117,6 @@ export function PortalShell({
     item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`)
 
   const home = role === 'DEVEDOR' ? '/devedor' : '/credor'
-  const notificationsHref = `${home}/notificacoes`
-  const profileHref = `${home}/perfil`
 
   return (
     <div className="min-h-dvh bg-background">
@@ -164,22 +146,6 @@ export function PortalShell({
           </p>
 
           <div className="ml-auto flex items-center gap-1.5">
-            <Button
-              variant="ghost"
-              size="icon"
-              nativeButton={false}
-              render={<Link href={notificationsHref} />}
-              aria-label={`Notificações${counts.notificacoes ? `: ${counts.notificacoes} por ler` : ''}`}
-              className="relative"
-            >
-              <BellIcon className="size-4" />
-              {counts.notificacoes > 0 && (
-                <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-4 font-semibold text-primary-foreground">
-                  {counts.notificacoes > 99 ? '99+' : counts.notificacoes}
-                </span>
-              )}
-            </Button>
-
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -209,10 +175,6 @@ export function PortalShell({
                     </span>
                     <span className="text-xs font-normal text-muted-foreground">{user.email}</span>
                   </DropdownMenuLabel>
-                  <DropdownMenuItem render={<Link href={profileHref} />}>
-                    <UserRoundIcon className="size-4" />
-                    O meu perfil
-                  </DropdownMenuItem>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem

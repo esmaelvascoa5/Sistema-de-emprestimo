@@ -3,15 +3,21 @@ export function calculateExtensionFee(input: {
   juros: number
   pago: number
   multa?: number
-  taxaDiaria: number
+  agreed: boolean
   vencimento: string
   novaData: string
 }) {
   const days = Math.max(0, Math.round((Date.parse(input.novaData) - Date.parse(input.vencimento)) / 86400000))
-  const base = Math.max(0, input.principal + input.juros - input.pago)
-  const fee = Math.round(base * input.taxaDiaria / 100 * days * 100) / 100
+  const weeks = Math.ceil(days / 7)
+  const requestedPercent = weeks * 2
+  const installment = Math.max(0, input.principal + input.juros)
+  const unpaid = Math.max(0, installment - input.pago)
+  // An extension recorded as a late fine shares the 2% ceiling with existing fines.
+  const requestedFee = Math.round(unpaid * requestedPercent) / 100
+  const remainingLimit = Math.max(0, Math.round(installment * 2) / 100 - (input.multa ?? 0))
+  const fee = input.agreed ? Math.round(Math.min(requestedFee, remainingLimit) * 100) / 100 : 0
   const outstanding = Math.max(0, input.principal + input.juros + (input.multa ?? 0) - input.pago)
-  return { days, fee, outstanding: Math.round(outstanding * 100) / 100, total: Math.round((outstanding + fee) * 100) / 100 }
+  return { days, weeks, agreed: input.agreed, requestedPercent, requestedFee, fee, outstanding: Math.round(outstanding * 100) / 100, total: Math.round((outstanding + fee) * 100) / 100 }
 }
 
 export function extensionWarningReason(requestId: number) {

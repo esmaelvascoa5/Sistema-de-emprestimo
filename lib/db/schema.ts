@@ -235,6 +235,7 @@ export const politicaMora = mysqlTable('politica_mora', {
   diasTolerancia: int('dias_tolerancia').notNull().default(0),
   percentualMulta: amount('percentual_multa', 7, 3).notNull().default('0'),
   taxaDiariaExtensao: amount('taxa_diaria_extensao', 7, 3).notNull().default('0'),
+  extensaoSemanalAcordada: boolean('extensao_semanal_acordada').notNull().default(false),
   referenciaAcordo: varchar('referencia_acordo', { length: 191 }).notNull(),
 })
 

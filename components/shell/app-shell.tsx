@@ -17,7 +17,6 @@ import {
   MapPinIcon,
   BarChart3Icon,
   CircleDollarSignIcon,
-  BellIcon,
   MenuIcon,
   SearchIcon,
   LogOutIcon,
@@ -88,7 +87,6 @@ const NAV: { title: string; items: NavItem[] }[] = [
     title: 'Análise',
     items: [
       { href: '/relatorios', label: 'Relatórios', icon: BarChart3Icon },
-      { href: '/notificacoes', label: 'Notificações', icon: BellIcon, badge: 'notificacoes' },
     ],
   },
 ]
@@ -155,22 +153,6 @@ export function AppShell({
           </form>
 
           <div className="ml-auto flex items-center gap-1.5">
-            <Button
-              variant="ghost"
-              size="icon"
-              nativeButton={false}
-              render={<Link href="/notificacoes" />}
-              aria-label={`Notificações${counts.notificacoes ? `: ${counts.notificacoes} por ler` : ''}`}
-              className="relative"
-            >
-              <BellIcon className="size-4" />
-              {counts.notificacoes > 0 && (
-                <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-4 font-semibold text-primary-foreground">
-                  {counts.notificacoes > 99 ? '99+' : counts.notificacoes}
-                </span>
-              )}
-            </Button>
-
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={<button type="button" className="flex items-center gap-2 rounded-lg py-1 pr-2 pl-1 transition-colors hover:bg-muted" />}

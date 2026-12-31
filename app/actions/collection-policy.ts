@@ -11,7 +11,7 @@ const schema = z.object({
   contratoId: z.coerce.number().int().positive(),
   diasTolerancia: z.coerce.number().int().min(0).max(30),
   percentualMulta: z.coerce.number().finite().min(0).max(2),
-  taxaDiariaExtensao: z.coerce.number().finite().min(0).max(2).default(0),
+  extensaoSemanalAcordada: z.boolean().default(false),
   referenciaAcordo: z.string().trim().min(5).max(191),
   confirmado: z.boolean(),
 })
@@ -28,7 +28,7 @@ export async function saveCollectionPolicy(input: z.infer<typeof schema>) {
   const values = {
     contratoId: d.contratoId, diasTolerancia: d.diasTolerancia,
     percentualMulta: String(d.percentualMulta), referenciaAcordo: d.referenciaAcordo,
-    taxaDiariaExtensao: String(d.taxaDiariaExtensao),
+    extensaoSemanalAcordada: d.extensaoSemanalAcordada,
   }
   await db.insert(politicaMora).values(values).onDuplicateKeyUpdate({ set: values })
   return ok('Condições de mora registadas para este contrato.')

@@ -50,6 +50,7 @@ export type ContratoRow = {
   dias_tolerancia: number | null
   percentual_multa: number | null
   taxa_diaria_extensao: number | null
+  extensao_semanal_acordada: number | null
   referencia_acordo: string | null
   n_parcelas: number
   pagas: number
@@ -72,7 +73,7 @@ function CollectionPolicyForm({ row }: { row: ContratoRow }) {
   const router = useRouter()
   const [days, setDays] = React.useState(String(row.dias_tolerancia ?? 3))
   const [percent, setPercent] = React.useState(String(row.percentual_multa ?? 0))
-  const [extensionRate, setExtensionRate] = React.useState(String(row.taxa_diaria_extensao ?? 0))
+  const [weeklyAgreed, setWeeklyAgreed] = React.useState(Boolean(row.extensao_semanal_acordada))
   const [reference, setReference] = React.useState(row.referencia_acordo ?? '')
   const [confirmed, setConfirmed] = React.useState(false)
   const [pending, setPending] = React.useState(false)
@@ -81,7 +82,7 @@ function CollectionPolicyForm({ row }: { row: ContratoRow }) {
     setPending(true)
     try {
       const result = await saveCollectionPolicy({ contratoId: row.id, diasTolerancia: Number(days),
-        percentualMulta: Number(percent), taxaDiariaExtensao: Number(extensionRate), referenciaAcordo: reference, confirmado: confirmed })
+        percentualMulta: Number(percent), extensaoSemanalAcordada: weeklyAgreed, referenciaAcordo: reference, confirmado: confirmed })
       if (result.ok) { toast.success(result.message); setConfirmed(false); router.refresh() }
       else toast.error(result.error)
     } catch { toast.error('Não foi possível guardar as condições.') } finally { setPending(false) }
@@ -97,8 +98,8 @@ function CollectionPolicyForm({ row }: { row: ContratoRow }) {
           <Input type="number" min={0} max={2} step="0.001" required value={percent} onChange={(e) => setPercent(e.target.value)} />
         </label>
       </div>
-      <label className="grid gap-1 text-sm">Taxa diária acordada para extensão (%)
-        <Input type="number" min={0} max={2} step="0.001" required value={extensionRate} onChange={(e) => setExtensionRate(e.target.value)} />
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={weeklyAgreed} onChange={(e) => setWeeklyAgreed(e.target.checked)} />
+        O acordo prevê extensão semanal de 2%, sujeita ao limite aplicável.
       </label>
       <label className="grid gap-1 text-sm">Referência da cláusula ou acordo
         <Input required minLength={5} maxLength={191} value={reference} onChange={(e) => setReference(e.target.value)} />

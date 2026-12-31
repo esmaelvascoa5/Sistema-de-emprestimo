@@ -301,6 +301,7 @@ async function initializeSchema() {
     )`)
     for (const [table, column] of [
       ['politica_mora', 'taxa_diaria_extensao'],
+      ['politica_mora', 'extensao_semanal_acordada'],
       ['pedido_extensao_pagamento', 'valor_encargo'],
       ['pedido_extensao_pagamento', 'valor_total'],
     ]) {
@@ -309,7 +310,8 @@ async function initializeSchema() {
         [table, column],
       )
       if (Array.isArray(columns) && columns.length) continue
-      await connection.query(`alter table \`${table}\` add column \`${column}\` decimal(${column === 'taxa_diaria_extensao' ? '7,3' : '15,2'}) not null default 0`)
+      const definition = column === 'extensao_semanal_acordada' ? 'boolean not null default false' : `decimal(${column === 'taxa_diaria_extensao' ? '7,3' : '15,2'}) not null default 0`
+      await connection.query(`alter table \`${table}\` add column \`${column}\` ${definition}`)
     }
     await connection.query(`create table if not exists pedido_reestruturacao (
       id int not null auto_increment primary key,
