@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { pedidoEmprestimo, propostaEmprestimo } from '@/lib/db/schema'
 import { requireAdmin } from '@/lib/session'
-import { createContractFromProposal } from '@/lib/loan-contract'
+import { createContractFromProposal, LoanStateConflict } from '@/lib/loan-contract'
 import { ok, fail, firstIssue, notify } from '@/lib/action-utils'
 import type { ActionResult } from '@/components/action-button'
 
@@ -47,7 +47,12 @@ export async function acceptProposal(input: z.infer<typeof idSchema>): Promise<A
     return fail('O pedido associado já não admite novas propostas.')
   }
 
-  const { numeroContrato, valorParcela, n } = await createContractFromProposal(prop, pedido)
+  const contract = await createContractFromProposal(prop, pedido).catch((error: unknown) => {
+    if (error instanceof LoanStateConflict) return null
+    throw error
+  })
+  if (!contract) return fail('O pedido e a proposta devem estar pendentes e o devedor deve estar elegível.')
+  const { numeroContrato, valorParcela, n } = contract
 
   return ok(`Contrato ${numeroContrato} criado com ${n} ${n === 1 ? 'parcela' : 'parcelas'} de ${valorParcela.toLocaleString('pt-PT')} Kz.`)
 }

@@ -22,6 +22,7 @@ import {
 import { CONTRATO_STATUS, statusMeta } from '@/lib/status'
 import { formatDate, formatKz, formatKzCompact, formatPercent, fullName } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { saveCollectionPolicy } from '@/app/actions/collection-policy'
 
 export type ContratoRow = {
   id: number
@@ -46,6 +47,9 @@ export type ContratoRow = {
   metodo_pagamento: string
   multa_atraso: number
   taxa_atraso: number
+  dias_tolerancia: number | null
+  percentual_multa: number | null
+  referencia_acordo: string | null
   n_parcelas: number
   pagas: number
   vencidas: number
@@ -61,6 +65,44 @@ const TRANSICOES: Record<string, string[]> = {
   CONCLUIDO: ['ATIVO'],
   CANCELADO: ['ATIVO'],
   INCOBRAVEL: ['ATIVO'],
+}
+
+function CollectionPolicyForm({ row }: { row: ContratoRow }) {
+  const router = useRouter()
+  const [days, setDays] = React.useState(String(row.dias_tolerancia ?? 3))
+  const [percent, setPercent] = React.useState(String(row.percentual_multa ?? 0))
+  const [reference, setReference] = React.useState(row.referencia_acordo ?? '')
+  const [confirmed, setConfirmed] = React.useState(false)
+  const [pending, setPending] = React.useState(false)
+  async function save(event: React.FormEvent) {
+    event.preventDefault()
+    setPending(true)
+    try {
+      const result = await saveCollectionPolicy({ contratoId: row.id, diasTolerancia: Number(days),
+        percentualMulta: Number(percent), referenciaAcordo: reference, confirmado: confirmed })
+      if (result.ok) { toast.success(result.message); setConfirmed(false); router.refresh() }
+      else toast.error(result.error)
+    } catch { toast.error('Não foi possível guardar as condições.') } finally { setPending(false) }
+  }
+  return <DetailSection title="Condições de mora">
+    <form onSubmit={save} className="grid gap-3">
+      <p className="text-sm text-muted-foreground">Registe apenas as condições acordadas e legalmente aplicáveis. Sem acordo registado, não é cobrada multa automática.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="grid gap-1 text-sm">Dias de tolerância
+          <Input type="number" min={0} max={30} step={1} required value={days} onChange={(e) => setDays(e.target.value)} />
+        </label>
+        <label className="grid gap-1 text-sm">Multa única (% da prestação)
+          <Input type="number" min={0} max={2} step="0.001" required value={percent} onChange={(e) => setPercent(e.target.value)} />
+        </label>
+      </div>
+      <label className="grid gap-1 text-sm">Referência da cláusula ou acordo
+        <Input required minLength={5} maxLength={191} value={reference} onChange={(e) => setReference(e.target.value)} />
+      </label>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" required checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+        Confirmo que estas condições constam do acordo aplicável.</label>
+      <Button type="submit" disabled={pending || !confirmed}>Guardar condições</Button>
+    </form>
+  </DetailSection>
 }
 
 export function ContractsModule({ rows }: { rows: ContratoRow[] }) {
@@ -204,7 +246,7 @@ function ContractDetail({ row }: { row: ContratoRow }) {
   const emFalta = parcelaSel ? Math.round((parcelaSel.principal + parcelaSel.juros + parcelaSel.multa - parcelaSel.pago) * 100) / 100 : 0
   const valorFinal = valor === '' ? emFalta : Number(valor)
   const pct = row.total_devido > 0 ? Math.min(100, (row.pago / row.total_devido) * 100) : 0
-  const podeReceber = row.status === 'ATIVO' || row.status === 'EM_ATRASO'
+  const podeReceber = row.status === 'ATIVO' || row.status === 'EM_ATRASO' || row.status === 'EM_INCUMPRIMENTO'
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -272,6 +314,7 @@ function ContractDetail({ row }: { row: ContratoRow }) {
         </dl>
       </DetailSection>
 
+      <CollectionPolicyForm row={row} />
       {podeReceber && (
         <DetailSection title="Registar pagamento" action={<BanknoteIcon className="size-4 text-muted-foreground" />}>
           {isLoading ? (

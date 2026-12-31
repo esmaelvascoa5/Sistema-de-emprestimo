@@ -224,9 +224,17 @@ export const parcelasEmprestimo = mysqlTable('parcelas_emprestimo', {
   valorPrincipal: amount('valor_principal').notNull(),
   valorJuros: amount('valor_juros').notNull(),
   valorMulta: amount('valor_multa').notNull().default('0'),
+  multaMoraAplicada: boolean('multa_mora_aplicada').notNull().default(false),
   valorPago: amount('valor_pago').notNull().default('0'),
   dataVencimento: datetime('data_vencimento').notNull(),
   status: status().notNull().default('PENDENTE'),
+})
+
+export const politicaMora = mysqlTable('politica_mora', {
+  contratoId: int('contrato_id').primaryKey(),
+  diasTolerancia: int('dias_tolerancia').notNull().default(0),
+  percentualMulta: amount('percentual_multa', 7, 3).notNull().default('0'),
+  referenciaAcordo: varchar('referencia_acordo', { length: 191 }).notNull(),
 })
 
 export const pagamento = mysqlTable('pagamento', {

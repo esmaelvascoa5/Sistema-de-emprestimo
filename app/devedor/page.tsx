@@ -23,7 +23,7 @@ export default async function DevedorHomePage() {
   ])
 
   const pedidosRecentes = pedidos.slice(0, 4)
-  const contratosAtivos = contratos.filter((c) => c.status === 'ATIVO' || c.status === 'EM_ATRASO').slice(0, 3)
+  const contratosAtivos = contratos.filter((c) => c.status === 'ATIVO' || c.status === 'EM_ATRASO' || c.status === 'EM_INCUMPRIMENTO').slice(0, 3)
   const semAtividade = pedidos.length === 0 && contratos.length === 0
 
   return (

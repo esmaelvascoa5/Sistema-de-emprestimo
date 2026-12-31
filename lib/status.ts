@@ -26,6 +26,7 @@ const M: Record<string, StatusMeta> = {
   SUSPENSA: { label: 'Suspensa', tone: 'bad' },
   // contracts & installments
   EM_ATRASO: { label: 'Em atraso', tone: 'bad' },
+  EM_INCUMPRIMENTO: { label: 'Em incumprimento', tone: 'bad' },
   EM_RENEGOCIACAO: { label: 'Em renegociação', tone: 'warn' },
   EM_NEGOCIACAO: { label: 'Em negociação', tone: 'warn' },
   AGUARDA_DEVEDOR: { label: 'A aguardar devedor', tone: 'neutral' },
@@ -84,7 +85,7 @@ export function statusMeta(key: string | null | undefined): StatusMeta {
 
 export const PEDIDO_STATUS = ['PENDENTE', 'EM_ANALISE', 'APROVADO', 'REJEITADO', 'EXPIRADO', 'CANCELADO']
 export const PROPOSTA_STATUS = ['PENDENTE', 'ACEITE', 'RECUSADA', 'EXPIRADA', 'RETIRADA']
-export const CONTRATO_STATUS = ['ATIVO', 'EM_ATRASO', 'CONCLUIDO', 'CANCELADO', 'INCOBRAVEL']
+export const CONTRATO_STATUS = ['ATIVO', 'EM_ATRASO', 'EM_INCUMPRIMENTO', 'CONCLUIDO', 'CANCELADO', 'INCOBRAVEL']
 export const PAGAMENTO_STATUS = ['PENDENTE', 'CONFIRMADO', 'REJEITADO']
 export const PARCELA_STATUS = ['PENDENTE', 'PAGA', 'VENCIDA', 'PARCIAL']
 export const DOCUMENTO_STATUS = ['PENDENTE', 'VALIDADO', 'REJEITADO', 'EXPIRADO']

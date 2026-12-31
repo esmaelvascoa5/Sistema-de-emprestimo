@@ -8,6 +8,7 @@ import { requireAdmin } from '@/lib/session'
 import { ensureSchema } from '@/lib/db/ensure'
 import { ok, fail, firstIssue, notify } from '@/lib/action-utils'
 import { PENALIZACAO_STATUS, PENALIZACAO_TIPOS } from '@/lib/status'
+import { addCalendarDays, penaltyStartDate } from '@/lib/penalty-dates'
 import type { ActionResult } from '@/components/action-button'
 
 const createSchema = z.object({
@@ -25,21 +26,22 @@ export async function createPenalty(input: z.infer<typeof createSchema>): Promis
   if (!parsed.success) return fail(firstIssue(parsed.error))
   const data = parsed.data
 
-  if (data.dataFim && data.dataFim < data.dataInicio) {
-    return fail('A data de fim não pode ser anterior à data de início.')
-  }
 
   const [target] = await db.select({ id: user.id, status: user.status, tipo: user.tipo }).from(user).where(eq(user.id, data.usuarioId))
   if (!target) return fail('Utilizador não encontrado.')
   if (target.tipo === 'ADMIN') return fail('Não é possível penalizar uma conta administrativa.')
 
+  const dataInicio = penaltyStartDate()
+  const dataFim = addCalendarDays(dataInicio, 7)
+
   await db.transaction(async (tx) => {
+    await tx.select({ id: user.id }).from(user).where(eq(user.id, data.usuarioId)).for('update')
     await tx.insert(penalizacao).values({
       usuarioId: data.usuarioId,
       tipo: data.tipo,
       motivo: data.motivo,
-      dataInicio: data.dataInicio,
-      dataFim: data.dataFim || null,
+      dataInicio,
+      dataFim,
       status: 'ATIVA',
     })
 

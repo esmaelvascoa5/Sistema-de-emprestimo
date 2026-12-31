@@ -33,7 +33,9 @@ export async function manageOverdueInstallment(input: { parcelaId: number; statu
   if (existing) return updateOverdueStatus({ id: existing.id, status: parsed.data.status })
   const days = Math.max(1, Math.floor((Date.parse(today()) - Date.parse(due)) / 86400000))
   const [created] = await db.insert(atrasoEmprestimo).values({ contratoEmprestimoId: item.contrato.id, parcelaId: item.parcela.id, dataInicioAtraso: due, diasAtraso: days, valorAtraso: String(amount), multa: item.parcela.valorMulta, status: 'ABERTO' }).$returningId()
-  await db.update(contratoEmprestimo).set({ status: 'EM_ATRASO' }).where(eq(contratoEmprestimo.id, item.contrato.id))
+  if (item.contrato.status === 'ATIVO') {
+    await db.update(contratoEmprestimo).set({ status: 'EM_ATRASO' }).where(eq(contratoEmprestimo.id, item.contrato.id))
+  }
   return updateOverdueStatus({ id: created.id, status: parsed.data.status })
 }
 

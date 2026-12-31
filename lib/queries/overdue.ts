@@ -6,7 +6,7 @@ import type { AtrasoRow } from '@/components/modules/overdue-module'
 const overdueCondition = sql`date(${p.dataVencimento}) < curdate()
   and ${p.status} <> 'PAGA'
   and ${p.valorPrincipal} + ${p.valorJuros} + ${p.valorMulta} > ${p.valorPago}
-  and ${c.status} in ('ATIVO', 'EM_ATRASO')`
+  and ${c.status} in ('ATIVO', 'EM_ATRASO', 'EM_INCUMPRIMENTO')`
 
 export async function countOverdueInstallments() {
   const [row] = await db.select({ total: sql<number>`count(*)`.mapWith(Number) })

@@ -54,8 +54,8 @@ export async function getDashboardData() {
     await Promise.all([
       firstRow<Record<string, unknown>>(sql`
         select
-          (select cast(coalesce(sum(valor_emprestimo), 0) as double) from contrato_emprestimo where status in ('ATIVO', 'EM_ATRASO')) as em_circulacao,
-          (select cast(count(*) as unsigned) from contrato_emprestimo where status in ('ATIVO', 'EM_ATRASO')) as contratos_ativos,
+          (select cast(coalesce(sum(valor_emprestimo), 0) as double) from contrato_emprestimo where status in ('ATIVO', 'EM_ATRASO', 'EM_INCUMPRIMENTO')) as em_circulacao,
+          (select cast(count(*) as unsigned) from contrato_emprestimo where status in ('ATIVO', 'EM_ATRASO', 'EM_INCUMPRIMENTO')) as contratos_ativos,
           (select cast(coalesce(sum(valor), 0) as double) from pagamento where status = 'CONFIRMADO') as reembolsado,
           (select cast(coalesce(sum(valor_juros), 0) as double) from parcelas_emprestimo where status = 'PAGA') as juros_ganhos,
           (select cast(coalesce(sum(valor_principal + valor_juros - valor_pago), 0) as double) from parcelas_emprestimo where status = 'VENCIDA') as em_atraso,
@@ -128,7 +128,7 @@ export async function getDashboardData() {
         join contrato_emprestimo c on c.id = pa.contrato_emprestimo_id
         join \`user\` u on u.id = c.usuario_solicitante_id
         where pa.status = 'PENDENTE'
-          and c.status in ('ATIVO', 'EM_ATRASO')
+          and c.status in ('ATIVO', 'EM_ATRASO', 'EM_INCUMPRIMENTO')
           and date(pa.data_vencimento) between current_date and date_add(current_date, interval 14 day)
         order by pa.data_vencimento asc
         limit 6

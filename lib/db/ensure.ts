@@ -10,6 +10,7 @@ const ADD_COLUMNS = [
   ['user', 'rendimento_mensal', 'decimal(15,2) null'],
   ['user', 'despesas_mensais', 'decimal(15,2) null'],
   ['notificacoes', 'id_parcela', 'int'],
+  ['parcelas_emprestimo', 'multa_mora_aplicada', 'boolean not null default false'],
   ['conta_bancaria', 'express', 'varchar(191)'],
   ['conta_bancaria', 'simulada', 'boolean not null default false'],
   ['pedido_emprestimo', 'valor_arrecadado', "decimal(15,2) not null default 0"],
@@ -156,6 +157,13 @@ async function initializeSchema() {
       if (Array.isArray(existing) && existing.length > 0) continue
       await connection.query(`alter table \`${table}\` add column \`${column}\` ${definition}`)
     }
+
+    await connection.query(`create table if not exists politica_mora (
+      contrato_id int not null primary key,
+      dias_tolerancia int not null default 0,
+      percentual_multa decimal(7,3) not null default 0,
+      referencia_acordo varchar(191) not null
+    )`)
 
     // Legacy account tables may use ENUM or numeric columns that truncate new values.
     const accountColumns = [

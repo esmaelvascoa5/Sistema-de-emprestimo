@@ -56,7 +56,7 @@ export async function getReportsExtra() {
              cast(0 as double) as contribuido, cast(0 as double) as a_receber
       from \`user\` u
       join contrato_emprestimo c on c.usuario_solicitante_id = u.id
-      where c.status in ('ATIVO', 'EM_ATRASO', 'INCOBRAVEL')
+      where c.status in ('ATIVO', 'EM_ATRASO', 'EM_INCUMPRIMENTO', 'INCOBRAVEL')
       group by u.id, u.name, u.sobrenome
       order by em_aberto desc
       limit 6

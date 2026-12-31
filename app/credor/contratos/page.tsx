@@ -1,4 +1,5 @@
 import { requireCredor } from '@/lib/session'
+import { CreditorTransferDestination } from '@/components/portal/creditor-transfer-destination'
 import { getCredorContratos } from '@/lib/queries/portal'
 import { PageHeader } from '@/components/page-header'
 import { EmptyState } from '@/components/empty-state'
@@ -99,6 +100,7 @@ export default async function CredorContratosPage() {
                     <div className="h-full rounded-full bg-primary" style={{ width: `${progresso}%` }} />
                   </div>
                 </div>
+                {['ATIVO', 'EM_ATRASO', 'EM_INCUMPRIMENTO', 'EM_RENEGOCIACAO'].includes(c.status) && <CreditorTransferDestination contratoId={c.id} />}
               </li>
             )
           })}

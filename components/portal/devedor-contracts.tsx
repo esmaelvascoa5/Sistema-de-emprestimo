@@ -13,7 +13,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { SelectNative } from '@/components/select-native'
 import { getCreditorExpressAccounts, lookupCreditorIban, payOwnInstallment, requestRestructuring } from '@/app/actions/devedor'
-import { requestPaymentExtension } from '@/app/actions/extensions'
+import { quotePaymentExtension, requestPaymentExtension } from '@/app/actions/extensions'
 import { formatDate, formatKz, formatPercent, fullName } from '@/lib/format'
 import type { ContratoPortal, ParcelaPortal } from '@/lib/queries/portal'
 
@@ -52,7 +52,7 @@ export function DevedorContracts({
           const pagas = doContrato.filter((p) => p.status === 'PAGA').length
           const emAberto = doContrato.filter((p) => p.status !== 'PAGA')
           const progresso = doContrato.length ? (pagas / doContrato.length) * 100 : 0
-          const podePagar = c.status === 'ATIVO' || c.status === 'EM_ATRASO' || c.status === 'EM_RENEGOCIACAO'
+          const podePagar = c.status === 'ATIVO' || c.status === 'EM_ATRASO' || c.status === 'EM_INCUMPRIMENTO' || c.status === 'EM_RENEGOCIACAO'
 
           return (
             <li key={c.id} className="rounded-xl border border-border bg-card">
@@ -177,6 +177,15 @@ function ExtensionDialog({ parcela, onClose }: { parcela: ParcelaPortal; onClose
   const [data, setData] = React.useState('')
   const [motivo, setMotivo] = React.useState('')
   const [pending, setPending] = React.useState(false)
+  const [quote, setQuote] = React.useState<{ date: string; fee: number; days: number } | null>(null)
+  async function calculate() {
+    setPending(true)
+    try {
+      const result = await quotePaymentExtension({ parcelaId: parcela.id, dataSolicitada: data })
+      if (!result.ok) { toast.error(result.error); setQuote(null); return }
+      setQuote({ date: data, fee: result.fee, days: result.days })
+    } catch { toast.error('Não foi possível calcular o custo.') } finally { setPending(false) }
+  }
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     setPending(true)
@@ -187,11 +196,13 @@ function ExtensionDialog({ parcela, onClose }: { parcela: ParcelaPortal; onClose
   }
   const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10)
   return <Dialog open onOpenChange={(open) => !open && onClose()}><DialogContent>
-    <DialogHeader><DialogTitle>Pedir extensão do vencimento</DialogTitle><DialogDescription>O credor irá decidir se aceita a nova data. Se recusar, fica registada uma advertência.</DialogDescription></DialogHeader>
+    <DialogHeader><DialogTitle>Pedir extensão do vencimento</DialogTitle><DialogDescription>O credor irá decidir se aceita a nova data. Se recusar, receberá a resposta no sistema.</DialogDescription></DialogHeader>
     <form onSubmit={submit} className="space-y-4">
-      <div className="space-y-1.5"><Label htmlFor="extension-date">Nova data pretendida</Label><Input id="extension-date" type="date" min={tomorrow} required value={data} onChange={(e) => setData(e.target.value)} /></div>
+      <div className="space-y-1.5"><Label htmlFor="extension-date">Nova data pretendida</Label><Input id="extension-date" type="date" min={tomorrow} required value={data} onChange={(e) => { setData(e.target.value); setQuote(null) }} /></div>
+      <Button type="button" variant="outline" disabled={!data || pending} onClick={() => void calculate()}>Calcular custo da extensão</Button>
+      {quote?.date === data && <p role="status" className="text-sm">Custo estimado para {quote.days} dias — {formatKz(quote.fee)}. Sem cobrança automática de encargos de extensão.</p>}
       <div className="space-y-1.5"><Label htmlFor="extension-reason">Motivo</Label><Textarea id="extension-reason" required minLength={10} maxLength={1000} rows={4} value={motivo} onChange={(e) => setMotivo(e.target.value)} /></div>
-      <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Cancelar</Button><Button type="submit" disabled={pending || motivo.trim().length < 10}>Enviar ao credor</Button></DialogFooter>
+      <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Cancelar</Button><Button type="submit" disabled={pending || quote?.date !== data || !data || motivo.trim().length < 10}>Enviar ao credor</Button></DialogFooter>
     </form>
   </DialogContent></Dialog>
 }
@@ -259,7 +270,7 @@ function PayDialog({
   const [express, setExpress] = React.useState('')
   const [expressAccounts, setExpressAccounts] = React.useState<{ id: number; express: string | null; banco: string }[]>([])
   const [loadingExpress, setLoadingExpress] = React.useState(false)
-  const [lookup, setLookup] = React.useState<{ iban: string; titular: string; banco: string } | null>(null)
+  const [lookup, setLookup] = React.useState<{ iban: string; titular: string; banco: string; simulada: boolean } | null>(null)
   const [checkingIban, setCheckingIban] = React.useState(false)
   const [referencia, setReferencia] = React.useState('')
   const [pending, setPending] = React.useState(false)
@@ -303,7 +314,7 @@ function PayDialog({
         contratoId: contrato.id,
         parcelaId: parcela.id,
         valor: Number(valor),
-        metodo,
+        metodo: metodo === 'TRANSFERENCIA' && lookup?.simulada ? 'INTERNO' : metodo,
         iban: metodo === 'TRANSFERENCIA' ? normalizedIban : '',
         express: metodo === 'EXPRESS' ? express : '',
         referencia,
@@ -337,7 +348,7 @@ function PayDialog({
         toast.error(result.error)
         return
       }
-      setLookup({ iban: normalizedIban, titular: result.titular, banco: result.banco })
+      setLookup({ iban: normalizedIban, titular: result.titular, banco: result.banco, simulada: Boolean(result.simulada) })
     } catch {
       setLookup(null)
       toast.error('Não foi possível verificar o IBAN.')
@@ -422,6 +433,7 @@ function PayDialog({
                   Titular: <strong>{lookup.titular}</strong> · Banco: <strong>{lookup.banco}</strong>
                 </p>
               )}
+              {lookup?.simulada && <p className="text-xs text-muted-foreground">Conta fictícia validada no sistema. O pagamento será registado como interno, sem transferência bancária real.</p>}
               <p className="text-xs text-muted-foreground">O IBAN tem de pertencer ao credor associado a este contrato.</p>
             </div>
           )}

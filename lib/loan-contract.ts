@@ -11,11 +11,14 @@ import {
 } from '@/lib/db/schema'
 import { installmentDates } from '@/lib/installment-schedule'
 import { notify, notifyAdmins } from '@/lib/action-utils'
+import { hasActiveLoanPenalty } from '@/lib/loan-eligibility'
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 type Proposta = typeof propostaEmprestimo.$inferSelect
 type Pedido = typeof pedidoEmprestimo.$inferSelect
+
+export class LoanStateConflict extends Error {}
 
 export async function createContractFromProposal(prop: Proposta, pedido: Pedido) {
   const n = prop.quantidadeParcelas
@@ -38,6 +41,14 @@ export async function createContractFromProposal(prop: Proposta, pedido: Pedido)
 
   let contratoId = 0
   await db.transaction(async (tx) => {
+    const [currentRequest] = await tx.select().from(pedidoEmprestimo).where(eq(pedidoEmprestimo.id, pedido.id)).for('update')
+    const [currentProposal] = await tx.select().from(propostaEmprestimo).where(eq(propostaEmprestimo.id, prop.id)).for('update')
+    if (!currentRequest || currentRequest.status !== 'PENDENTE' || !currentProposal || currentProposal.status !== 'PENDENTE') {
+      throw new LoanStateConflict('O pedido e a proposta devem estar pendentes para criar o contrato.')
+    }
+    if (await hasActiveLoanPenalty(currentRequest.usuarioSolicitanteId, tx)) {
+      throw new LoanStateConflict('O devedor está suspenso ou possui uma penalização em vigor.')
+    }
     const [cond] = await tx
       .insert(condicoesEmprestimo)
       .values({

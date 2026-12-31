@@ -23,6 +23,7 @@ export default async function ContratosPage() {
            coalesce(co.metodo_pagamento, 'TRANSFERENCIA') as metodo_pagamento,
            coalesce(co.multa_atraso, 0) + 0.0 as multa_atraso,
            coalesce(co.taxa_atraso, 0) + 0.0 as taxa_atraso,
+           pm.dias_tolerancia, pm.percentual_multa + 0.0 as percentual_multa, pm.referencia_acordo,
            (select count(*) from parcelas_emprestimo pa where pa.contrato_emprestimo_id = c.id) + 0 as n_parcelas,
            (select count(*) from parcelas_emprestimo pa where pa.contrato_emprestimo_id = c.id and pa.status = 'PAGA') + 0 as pagas,
            (select count(*) from parcelas_emprestimo pa where pa.contrato_emprestimo_id = c.id and pa.status = 'VENCIDA') + 0 as vencidas,
@@ -35,11 +36,12 @@ export default async function ContratosPage() {
     join \`user\` cred on cred.id = c.usuario_dinh_id
     left join banco b on b.id = c.banco_id
     left join condicoes_emprestimo co on co.id = c.condicao_emprestimo_id
+    left join politica_mora pm on pm.contrato_id = c.id
     order by c.data_contrato desc
   `)
 
   const ativos = contratos.filter((c) => c.status === 'ATIVO')
-  const emAtraso = contratos.filter((c) => c.status === 'EM_ATRASO')
+  const emAtraso = contratos.filter((c) => c.status === 'EM_ATRASO' || c.status === 'EM_INCUMPRIMENTO')
   const capitalAtivo = ativos.reduce((acc, c) => acc + c.valor_emprestimo, 0)
   const capitalAtraso = emAtraso.reduce((acc, c) => acc + c.valor_emprestimo, 0)
 

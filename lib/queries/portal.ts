@@ -195,7 +195,7 @@ export async function getDevedorResumo(userId: string): Promise<DevedorResumo> {
     select
       (select count(*) from pedido_emprestimo where usuario_solicitante_id = ${userId} and status in ('PENDENTE', 'EM_ANALISE')) + 0 as pedidos_ativos,
       (select coalesce(sum(valor_solicitado), 0) from pedido_emprestimo where usuario_solicitante_id = ${userId} and status in ('PENDENTE', 'EM_ANALISE')) + 0.0 as valor_pedido_ativo,
-      (select count(*) from contrato_emprestimo where usuario_solicitante_id = ${userId} and status in ('ATIVO', 'EM_ATRASO')) + 0 as contratos_ativos,
+      (select count(*) from contrato_emprestimo where usuario_solicitante_id = ${userId} and status in ('ATIVO', 'EM_ATRASO', 'EM_INCUMPRIMENTO')) + 0 as contratos_ativos,
       (select coalesce(sum(pa.valor_principal + pa.valor_juros + pa.valor_multa - pa.valor_pago), 0)
          from parcelas_emprestimo pa
          join contrato_emprestimo c on c.id = pa.contrato_emprestimo_id
@@ -211,11 +211,11 @@ export async function getDevedorResumo(userId: string): Promise<DevedorResumo> {
       (select min(pa.data_vencimento)
          from parcelas_emprestimo pa
          join contrato_emprestimo c on c.id = pa.contrato_emprestimo_id
-        where c.usuario_solicitante_id = ${userId} and pa.status in ('PENDENTE', 'VENCIDA', 'PARCIAL') and c.status in ('ATIVO', 'EM_ATRASO')) as proxima_parcela_data,
+        where c.usuario_solicitante_id = ${userId} and pa.status in ('PENDENTE', 'VENCIDA', 'PARCIAL') and c.status in ('ATIVO', 'EM_ATRASO', 'EM_INCUMPRIMENTO')) as proxima_parcela_data,
       (select (pa.valor_principal + pa.valor_juros + pa.valor_multa - pa.valor_pago) + 0.0
          from parcelas_emprestimo pa
          join contrato_emprestimo c on c.id = pa.contrato_emprestimo_id
-        where c.usuario_solicitante_id = ${userId} and pa.status in ('PENDENTE', 'VENCIDA', 'PARCIAL') and c.status in ('ATIVO', 'EM_ATRASO')
+        where c.usuario_solicitante_id = ${userId} and pa.status in ('PENDENTE', 'VENCIDA', 'PARCIAL') and c.status in ('ATIVO', 'EM_ATRASO', 'EM_INCUMPRIMENTO')
         order by pa.data_vencimento asc limit 1) as proxima_parcela_valor
   `)
 
@@ -314,12 +314,12 @@ export async function getDevedorPagamentos(userId: string) {
 export async function getCredorResumo(userId: string): Promise<CredorResumo> {
   const row = await firstRow<Record<string, unknown>>(sql`
     select
-      (select count(*) from pedido_emprestimo where status in ('PENDENTE', 'EM_ANALISE')) + 0 as oportunidades,
+      (select count(*) from pedido_emprestimo pe join \`user\` u on u.id = pe.usuario_solicitante_id where pe.status = 'PENDENTE' and u.status = 'ATIVO') + 0 as oportunidades,
       (select count(*) from proposta_emprestimo where usuario_dador_id = ${userId} and status = 'PENDENTE') + 0 as propostas_pendentes,
       (select count(*)
          from participantes_emprestimo pt
          join contrato_emprestimo c on c.id = pt.contrato_emprestimo_id
-        where pt.usuario_credor = ${userId} and c.status in ('ATIVO', 'EM_ATRASO')) + 0 as contratos_ativos,
+        where pt.usuario_credor = ${userId} and c.status in ('ATIVO', 'EM_ATRASO', 'EM_INCUMPRIMENTO')) + 0 as contratos_ativos,
       (select coalesce(sum(valor_contribuido), 0) from participantes_emprestimo where usuario_credor = ${userId}) + 0.0 as total_investido,
       (select coalesce(sum(valor_receber), 0) from participantes_emprestimo where usuario_credor = ${userId}) + 0.0 as total_a_receber,
       ((select coalesce(sum(dp.valor_distribuido), 0)
@@ -367,7 +367,7 @@ export async function getCredorOportunidades(userId: string) {
     join \`user\` u on u.id = pe.usuario_solicitante_id
     left join municipios m on m.id = u.municipio_id
     left join provincias p on p.id = m.provincia_id
-    where pe.status in ('PENDENTE', 'EM_ANALISE')
+    where pe.status = 'PENDENTE' and u.status = 'ATIVO'
     order by pe.data_solicitada desc, pe.id desc
   `)
 }

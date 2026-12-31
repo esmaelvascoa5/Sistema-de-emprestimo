@@ -9,7 +9,7 @@ import { incomeFileSchema } from '@/lib/income-document'
 import { encryptKycImage } from '@/lib/kyc-crypto'
 import { requireUser, requireDevedor } from '@/lib/session'
 import { ok, fail, firstIssue, notify, notifyAdmins, today } from '@/lib/action-utils'
-import { createContractFromProposal } from '@/lib/loan-contract'
+import { createContractFromProposal, LoanStateConflict } from '@/lib/loan-contract'
 import { registerInstallmentPayment } from '@/lib/loan-payment'
 import type { ActionResult } from '@/components/action-button'
 
@@ -31,7 +31,7 @@ export async function requestRestructuring(input: z.infer<typeof reestruturaSche
     and(eq(contratoEmprestimo.id, contratoId), eq(contratoEmprestimo.usuarioSolicitanteId, me.id)),
   )
   if (!contract) return fail('Contrato não encontrado.')
-  if (contract.status !== 'ATIVO' && contract.status !== 'EM_ATRASO') {
+  if (contract.status !== 'ATIVO' && contract.status !== 'EM_ATRASO' && contract.status !== 'EM_INCUMPRIMENTO') {
     return fail('Só é possível pedir reestruturação de contratos activos ou em atraso.')
   }
 
@@ -151,6 +151,8 @@ export async function createLoanRequest(input: z.infer<typeof createSchema>): Pr
     }
   }
   const row = await db.transaction(async (tx) => {
+    const [account] = await tx.select({ status: user.status }).from(user).where(eq(user.id, me.id)).for('update')
+    if (!account || await hasActiveLoanPenalty(me.id, tx)) return null
     const [created] = await tx.insert(pedidoEmprestimo).values({
       usuarioSolicitanteId: me.id,
       valorSolicitado: String(d.valorSolicitado),
@@ -170,6 +172,7 @@ export async function createLoanRequest(input: z.infer<typeof createSchema>): Pr
     }
     return created
   })
+  if (!row) return fail('A conta está suspensa ou possui uma penalização em vigor. Não pode solicitar empréstimos neste momento.')
 
   const admins = await db.select({ id: user.id }).from(user).where(eq(user.tipo, 'ADMIN'))
   for (const a of admins) {
@@ -261,11 +264,16 @@ export async function respondToOwnProposal(input: z.infer<typeof responseSchema>
     return ok('Proposta recusada.')
   }
 
-  if (pedido.status !== 'PENDENTE' && pedido.status !== 'EM_ANALISE') {
+  if (pedido.status !== 'PENDENTE') {
     return fail('O pedido já não admite novas propostas.')
   }
 
-  const { numeroContrato, valorParcela, n } = await createContractFromProposal(prop, pedido)
+  const contract = await createContractFromProposal(prop, pedido).catch((error: unknown) => {
+    if (error instanceof LoanStateConflict) return null
+    throw error
+  })
+  if (!contract) return fail('O pedido e a proposta devem estar pendentes e o devedor deve estar elegível.')
+  const { numeroContrato, valorParcela, n } = contract
   return ok(
     `Contrato ${numeroContrato} criado com ${n} ${n === 1 ? 'parcela' : 'parcelas'} de ${valorParcela.toLocaleString('pt-PT')} Kz.`,
   )
@@ -299,7 +307,7 @@ export async function lookupCreditorIban(input: z.infer<typeof ibanLookupSchema>
 
   const normalizedIban = parsed.data.iban.replaceAll(' ', '').toUpperCase()
   const [account] = await db
-    .select({ titular: user.name, sobrenome: user.sobrenome, banco: banco.nome })
+    .select({ titular: user.name, sobrenome: user.sobrenome, banco: banco.nome, simulada: contaBancaria.simulada })
     .from(contaBancaria)
     .innerJoin(user, eq(user.id, contaBancaria.usuarioId))
     .innerJoin(banco, eq(banco.id, contaBancaria.bancoId))
@@ -308,12 +316,11 @@ export async function lookupCreditorIban(input: z.infer<typeof ibanLookupSchema>
         eq(contaBancaria.usuarioId, contract.creditorId),
         eq(contaBancaria.iban, normalizedIban),
         eq(contaBancaria.status, 'ATIVA'),
-        eq(contaBancaria.simulada, false),
         eq(banco.status, 'ATIVO'),
       ),
     )
   if (!account) return { ok: false as const, error: 'IBAN não encontrado numa conta ativa deste credor.' }
-  return { ok: true as const, titular: `${account.titular} ${account.sobrenome}`.trim(), banco: account.banco }
+  return { ok: true as const, titular: `${account.titular} ${account.sobrenome}`.trim(), banco: account.banco, simulada: account.simulada }
 }
 
 export async function getCreditorExpressAccounts(input: { contratoId: number }) {
@@ -371,7 +378,8 @@ export async function payOwnInstallment(input: z.infer<typeof paySchema>): Promi
       .where(and(eq(contaBancaria.usuarioId, me.id), eq(contaBancaria.status, 'ATIVA'), eq(contaBancaria.simulada, true))).limit(1)
     const [destination] = await db.select({ iban: contaBancaria.iban, banco: banco.nome }).from(contaBancaria)
       .innerJoin(banco, eq(banco.id, contaBancaria.bancoId))
-      .where(and(eq(contaBancaria.usuarioId, contrato.usuarioDinhId), eq(contaBancaria.status, 'ATIVA'), eq(contaBancaria.simulada, true), eq(banco.status, 'ATIVO'))).limit(1)
+      .where(and(eq(contaBancaria.usuarioId, contrato.usuarioDinhId), eq(contaBancaria.status, 'ATIVA'), eq(contaBancaria.simulada, true), eq(banco.status, 'ATIVO'),
+        data.iban ? eq(contaBancaria.iban, data.iban.replace(/\s/g, '').toUpperCase()) : undefined)).limit(1)
     if (!source || !destination?.iban) return fail('O devedor e o credor precisam de contas internas fictícias ativas.')
     iban = destination.iban
     bancoNome = destination.banco
@@ -381,6 +389,7 @@ export async function payOwnInstallment(input: z.infer<typeof paySchema>): Promi
     if (!iban) return fail('Indique o IBAN do credor para confirmar a transferência.')
     const lookup = await lookupCreditorIban({ contratoId: contrato.id, iban })
     if (!lookup.ok) return fail(lookup.error)
+    if (lookup.simulada) return fail('Este IBAN é fictício. Utilize o pagamento interno.')
     bancoNome = lookup.banco
   }
   const numeroExpress = data.express.replace(/[^+\d]/g, '')

@@ -9,6 +9,8 @@ import {
   receitaPlataforma,
 } from '@/lib/db/schema'
 import type { Tx } from '@/lib/action-utils'
+import { today } from '@/lib/action-utils'
+import { addCalendarDays } from '@/lib/penalty-dates'
 
 function round2(n: number) {
   return Math.round(n * 100) / 100
@@ -90,7 +92,9 @@ export async function applyPaymentEffects(tx: Tx, pagamentoId: number) {
   }
 
   const parcelas = await tx
-    .select({ status: parcelasEmprestimo.status })
+    .select({ status: parcelasEmprestimo.status, due: parcelasEmprestimo.dataVencimento,
+      principal: parcelasEmprestimo.valorPrincipal, interest: parcelasEmprestimo.valorJuros,
+      fine: parcelasEmprestimo.valorMulta, paid: parcelasEmprestimo.valorPago })
     .from(parcelasEmprestimo)
     .where(eq(parcelasEmprestimo.contratoEmprestimoId, pg.contratoEmprestimoId))
 
@@ -104,17 +108,23 @@ export async function applyPaymentEffects(tx: Tx, pagamentoId: number) {
       .select({ status: contratoEmprestimo.status })
       .from(contratoEmprestimo)
       .where(eq(contratoEmprestimo.id, pg.contratoEmprestimoId))
-    if (contrato?.status === 'ATIVO' && parcelas.some((p) => p.status === 'VENCIDA')) {
+    const overdue = parcelas.filter((p) => p.status !== 'PAGA' && p.due.toISOString().slice(0, 10) < today() &&
+      Number(p.principal) + Number(p.interest) + Number(p.fine) > Number(p.paid))
+    if (contrato?.status === 'ATIVO' && overdue.length > 0) {
       await tx
         .update(contratoEmprestimo)
         .set({ status: 'EM_ATRASO' })
         .where(eq(contratoEmprestimo.id, pg.contratoEmprestimoId))
     }
-    if (contrato?.status === 'EM_ATRASO' && !parcelas.some((p) => p.status === 'VENCIDA')) {
+    if ((contrato?.status === 'EM_ATRASO' || contrato?.status === 'EM_INCUMPRIMENTO') && overdue.length === 0) {
       await tx
         .update(contratoEmprestimo)
         .set({ status: 'ATIVO' })
         .where(eq(contratoEmprestimo.id, pg.contratoEmprestimoId))
+    }
+    if (contrato?.status === 'EM_INCUMPRIMENTO' && overdue.length > 0 &&
+      !overdue.some((p) => p.due.toISOString().slice(0, 10) < addCalendarDays(today(), -30))) {
+      await tx.update(contratoEmprestimo).set({ status: 'EM_ATRASO' }).where(eq(contratoEmprestimo.id, pg.contratoEmprestimoId))
     }
   }
 }

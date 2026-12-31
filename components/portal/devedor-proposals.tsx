@@ -25,7 +25,7 @@ export function DevedorProposals({ rows }: { rows: PropostaDevedor[] }) {
         const total = p.valor_oferecido * (1 + (p.taxa_juros / 100) * p.quantidade_parcelas)
         const parcela = total / p.quantidade_parcelas
         const podeDecidir =
-          p.status === 'PENDENTE' && (p.pedido_status === 'PENDENTE' || p.pedido_status === 'EM_ANALISE')
+          p.status === 'PENDENTE' && p.pedido_status === 'PENDENTE'
         return (
           <li key={p.id} className="rounded-xl border border-border bg-card p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">

@@ -1,12 +1,13 @@
 'use server'
 
 import { z } from 'zod'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { pedidoEmprestimo, propostaEmprestimo } from '@/lib/db/schema'
 import { requireCredor } from '@/lib/session'
 import { ok, fail, firstIssue, notify, today } from '@/lib/action-utils'
 import type { ActionResult } from '@/components/action-button'
+import { hasActiveLoanPenalty, hasProlongedDefault } from '@/lib/loan-eligibility'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -34,16 +35,18 @@ const proposalSchema = z.object({
 
 export async function createProposal(input: z.infer<typeof proposalSchema>): Promise<ActionResult> {
   const me = await requireCredor()
+  if (await hasProlongedDefault(me.id)) return fail('Não pode apresentar propostas enquanto existir incumprimento prolongado.')
   const parsed = proposalSchema.safeParse(input)
   if (!parsed.success) return fail(firstIssue(parsed.error))
   const d = parsed.data
 
   const [pedido] = await db.select().from(pedidoEmprestimo).where(eq(pedidoEmprestimo.id, d.pedidoId))
   if (!pedido) return fail('Pedido não encontrado.')
-  if (pedido.status !== 'PENDENTE' && pedido.status !== 'EM_ANALISE') {
+  if (pedido.status !== 'PENDENTE') {
     return fail('Este pedido já não aceita propostas.')
   }
   if (pedido.usuarioSolicitanteId === me.id) return fail('Não pode apresentar proposta ao seu próprio pedido.')
+  if (await hasActiveLoanPenalty(pedido.usuarioSolicitanteId)) return fail('O devedor não está elegível para novos empréstimos.')
 
   const minhas = await db
     .select({ id: propostaEmprestimo.id, status: propostaEmprestimo.status })
@@ -51,7 +54,7 @@ export async function createProposal(input: z.infer<typeof proposalSchema>): Pro
     .where(
       and(eq(propostaEmprestimo.pedidoEmprestimoId, pedido.id), eq(propostaEmprestimo.usuarioDadorId, me.id)),
     )
-  if (minhas.some((p) => p.status === 'PENDENTE' || p.status === 'ACEITE')) {
+  if (minhas.some((p) => p.status === 'PENDENTE' || p.status === 'EM_ANALISE' || p.status === 'ACEITE')) {
     return fail('Já tem uma proposta ativa para este pedido.')
   }
 
@@ -72,8 +75,17 @@ export async function createProposal(input: z.infer<typeof proposalSchema>): Pro
   const prazo = new Date()
   prazo.setDate(prazo.getDate() + 30)
 
-  const [row] = await db
-    .insert(propostaEmprestimo)
+  const row = await db.transaction(async (tx) => {
+    const [current] = await tx.select().from(pedidoEmprestimo).where(eq(pedidoEmprestimo.id, pedido.id)).for('update')
+    if (!current || current.status !== 'PENDENTE' || await hasActiveLoanPenalty(current.usuarioSolicitanteId, tx)) return null
+    const [existing] = await tx.select({ id: propostaEmprestimo.id }).from(propostaEmprestimo).where(and(
+      eq(propostaEmprestimo.pedidoEmprestimoId, pedido.id),
+      eq(propostaEmprestimo.usuarioDadorId, me.id),
+      // Only one active proposal per creditor and request.
+      sql`${propostaEmprestimo.status} in ('PENDENTE', 'EM_ANALISE', 'ACEITE')`,
+    )).limit(1)
+    if (existing) return null
+    const [created] = await tx.insert(propostaEmprestimo)
     .values({
       pedidoEmprestimoId: pedido.id,
       usuarioDadorId: me.id,
@@ -88,7 +100,10 @@ export async function createProposal(input: z.infer<typeof proposalSchema>): Pro
       observacao: d.observacao || null,
       dataExpiracao: prazo,
     })
-    .$returningId()
+      .$returningId()
+    return created
+  })
+  if (!row) return fail('O pedido já não admite propostas ou já tem uma proposta ativa.')
 
   await notify(
     db,

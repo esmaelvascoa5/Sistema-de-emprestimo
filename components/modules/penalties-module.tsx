@@ -22,6 +22,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { createPenalty, updatePenaltyStatus } from '@/app/actions/penalties'
+import { addCalendarDays, penaltyStartDate } from '@/lib/penalty-dates'
 import { PENALIZACAO_STATUS, PENALIZACAO_TIPOS, statusMeta } from '@/lib/status'
 import { formatDate, fullName } from '@/lib/format'
 
@@ -239,8 +240,8 @@ function CreatePenaltyDialog({
     usuarioId: '',
     tipo: 'ADVERTENCIA',
     motivo: '',
-    dataInicio: new Date().toISOString().slice(0, 10),
-    dataFim: '',
+    dataInicio: penaltyStartDate(),
+    dataFim: addCalendarDays(penaltyStartDate(), 7),
   })
 
   async function submit(e: React.FormEvent) {
@@ -251,7 +252,7 @@ function CreatePenaltyDialog({
     setPending(false)
     if (res.ok) {
       toast.success(res.message ?? 'Penalização registada.')
-      setForm({ usuarioId: '', tipo: 'ADVERTENCIA', motivo: '', dataInicio: new Date().toISOString().slice(0, 10), dataFim: '' })
+      setForm({ usuarioId: '', tipo: 'ADVERTENCIA', motivo: '', dataInicio: penaltyStartDate(), dataFim: addCalendarDays(penaltyStartDate(), 7) })
       onOpenChange(false)
       router.refresh()
     } else {
@@ -306,19 +307,19 @@ function CreatePenaltyDialog({
                 id="p-inicio"
                 type="date"
                 value={form.dataInicio}
-                onChange={(e) => setForm((f) => ({ ...f, dataInicio: e.target.value }))}
+                readOnly
                 required
                 className="h-9 bg-background"
               />
             </div>
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="p-fim">Data de fim (opcional)</Label>
+            <Label htmlFor="p-fim">Data de fim</Label>
             <Input
               id="p-fim"
               type="date"
               value={form.dataFim}
-              onChange={(e) => setForm((f) => ({ ...f, dataFim: e.target.value }))}
+              readOnly
               min={form.dataInicio}
               className="h-9 bg-background"
             />

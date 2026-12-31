@@ -10,7 +10,7 @@ export const metadata = { title: 'Contratos' }
 export default async function DevedorContratosPage() {
   const me = await requireDevedor()
   const [contratos, parcelas, reestruturacoes] = await Promise.all([getDevedorContratos(me.id), getDevedorParcelas(me.id), getDevedorRestructuringRequests(me.id)])
-  const ativos = contratos.filter((c) => c.status === 'ATIVO' || c.status === 'EM_ATRASO').length
+  const ativos = contratos.filter((c) => c.status === 'ATIVO' || c.status === 'EM_ATRASO' || c.status === 'EM_INCUMPRIMENTO').length
 
   return (
     <>
