@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { hashPassword } from 'better-auth/crypto'
 import { db } from '@/lib/db'
 import { encryptKycImage } from '@/lib/kyc-crypto'
@@ -17,7 +17,7 @@ const schema = z
     name: z.string().trim().min(2, 'Indique o nome próprio.').max(60, 'Nome demasiado longo.'),
     sobrenome: z.string().trim().min(2, 'Indique o sobrenome.').max(90, 'Sobrenome demasiado longo.'),
     email: z.string().trim().toLowerCase().pipe(z.email('E-mail inválido.')),
-    telefone: z.string().trim().max(30, 'Telefone inválido.').optional().default(''),
+    telefone: z.string().trim().regex(/^\+?[\d ()-]{9,25}$/, 'Telefone inválido.').or(z.literal('')).optional().default(''),
     nif: z
       .string()
       .trim()
@@ -34,7 +34,7 @@ const schema = z
     documento_tipo: z.enum(['BILHETE_IDENTIDADE', 'PASSAPORTE', 'COMPROVATIVO_RENDIMENTOS'], {
       error: 'Escolha o tipo de documento.',
     }),
-    documento_numero: z.string().trim().min(3, 'Indique o número do documento.').max(60, 'Número demasiado longo.'),
+    documento_numero: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{3,60}$/, 'Número do documento inválido.'),
     documento_frente: z.file().max(5_000_000, 'A imagem da frente deve ter até 5 MB.').mime(['image/jpeg', 'image/png', 'image/webp']).optional(),
     documento_verso: z.file().max(5_000_000, 'A imagem do verso deve ter até 5 MB.').mime(['image/jpeg', 'image/png', 'image/webp']).optional(),
     password: z.string().min(8, 'A palavra-passe deve ter pelo menos 8 caracteres.').max(72),
@@ -69,8 +69,14 @@ export async function registerAccount(input: z.infer<typeof schema>): Promise<Ac
   const [municipio] = await db.select({ id: municipios.id }).from(municipios).where(eq(municipios.id, d.municipio_id))
   if (!municipio) return fail('Município inválido.')
 
-  const [existing] = await db.select({ id: user.id }).from(user).where(eq(user.email, d.email))
+  const [existing] = await db.select({ id: user.id }).from(user)
+    .where(sql`lower(trim(${user.email})) = ${d.email}`).limit(1)
   if (existing) return fail('Já existe uma conta com esse e-mail.')
+  const [existingDocument] = await db.select({ id: documento.id }).from(documento).where(and(
+    eq(documento.tipoDocumento, d.documento_tipo),
+    sql`upper(trim(${documento.numeroDocumento})) = ${d.documento_numero}`,
+  )).limit(1)
+  if (existingDocument) return fail('Este documento de identificação já está cadastrado.')
 
   const id = `usr_${randomUUID().replaceAll('-', '').slice(0, 16)}`
   const passwordHash = await hashPassword(d.password)
@@ -145,6 +151,10 @@ export async function registerAccount(input: z.infer<typeof schema>): Promise<Ac
       )
     })
   } catch (error) {
+    const cause = (error as { cause?: { code?: string }; code?: string } | null)
+    if ((cause?.cause?.code ?? cause?.code) === 'ER_DUP_ENTRY') {
+      return fail('O e-mail ou documento de identificação já está cadastrado.')
+    }
     console.error('[register] Falha ao criar conta:', error)
     return fail('Não foi possível criar a conta. Verifique os dados e tente novamente.')
   }

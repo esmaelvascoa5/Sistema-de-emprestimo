@@ -157,6 +157,57 @@ async function initializeSchema() {
       await connection.query(`alter table \`${table}\` add column \`${column}\` ${definition}`)
     }
 
+    // Legacy account tables may use ENUM or numeric columns that truncate new values.
+    const accountColumns = [
+      ['tipo', "varchar(191) not null default 'CORRENTE'", 10],
+      ['status', "varchar(191) not null default 'ATIVA'", 10],
+      ['numero_conta', 'varchar(191) not null', 21],
+      ['iban', 'varchar(191) null', 25],
+    ] as const
+    for (const [column, definition, minimumLength] of accountColumns) {
+      const [metadata] = await connection.query(
+        `select data_type as dataType, character_maximum_length as maxLength
+         from information_schema.columns where table_schema = database()
+         and table_name = 'conta_bancaria' and column_name = ? limit 1`,
+        [column],
+      ) as [Array<{ dataType: string; maxLength: number | null }>, unknown]
+      const info = metadata[0]
+      if (!info) continue
+      const textType = ['varchar', 'char', 'text', 'longtext'].includes(info.dataType.toLowerCase())
+      if (textType && (info.maxLength === null || Number(info.maxLength) >= minimumLength)) continue
+      await connection.query(`alter table conta_bancaria modify column \`${column}\` ${definition}`)
+    }
+
+    const [documentIndex] = await connection.query(
+      `select 1 from information_schema.statistics where table_schema = database()
+       and table_name = 'documento' and index_name = 'uq_documento_tipo_numero' limit 1`,
+    )
+    if (Array.isArray(documentIndex) && documentIndex.length === 0) {
+      const [duplicates] = await connection.query(
+        `select 1 from documento group by tipo_documento, numero_documento having count(*) > 1 limit 1`,
+      )
+      if (Array.isArray(duplicates) && duplicates.length === 0) {
+        await connection.query('alter table documento add unique index uq_documento_tipo_numero (tipo_documento, numero_documento)')
+      } else {
+        console.warn('Existem documentos duplicados antigos; o índice único não foi criado.')
+      }
+    }
+    const [emailIndexes] = await connection.query(
+      `select index_name from information_schema.statistics where table_schema = database()
+       and table_name = 'user' and non_unique = 0 group by index_name
+       having count(*) = 1 and max(column_name) = 'email' limit 1`,
+    )
+    if (Array.isArray(emailIndexes) && emailIndexes.length === 0) {
+      const [duplicates] = await connection.query(
+        'select 1 from \`user\` group by email having count(*) > 1 limit 1',
+      )
+      if (Array.isArray(duplicates) && duplicates.length === 0) {
+        await connection.query('alter table \`user\` add unique index uq_user_email_register (email)')
+      } else {
+        console.warn('Existem e-mails duplicados antigos; o índice único não foi criado.')
+      }
+    }
+
     await connection.query(`create table if not exists transferencia (
       id int not null auto_increment primary key,
       pagamento_id int,

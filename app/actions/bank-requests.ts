@@ -3,6 +3,7 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '@/lib/db'
+import { ensureSchema } from '@/lib/db/ensure'
 import { banco, contaBancaria, documento, pedidoContaBancaria, user } from '@/lib/db/schema'
 import { requireAdmin, requireUser } from '@/lib/session'
 import { fail, firstIssue, notify, notifyAdmins, ok } from '@/lib/action-utils'
@@ -59,6 +60,7 @@ export async function completeBankRequest(input: z.infer<typeof completeSchema>)
   const calculatedIban = ibanFromAngolanNba(d.numeroConta)
   if (!calculatedIban || calculatedIban !== d.iban) return fail('O IBAN deve corresponder ao NBA de 21 dígitos emitido pelo banco.')
   try {
+    await ensureSchema()
     const holder = await lookupBankRequestHolder({ pedidoId: d.pedidoId, bi: d.bi })
     if (!holder.ok) return fail(holder.error)
     const code = bankCode(holder.holder.banco, holder.holder.sigla)
@@ -81,6 +83,7 @@ export async function completeBankRequest(input: z.infer<typeof completeSchema>)
     if (code === 'ER_NO_REFERENCED_ROW_2') return fail('O banco ou titular deste pedido já não existe.')
     if (code === 'ER_BAD_FIELD_ERROR') return fail('A estrutura da tabela ainda não foi atualizada. Reinicie a aplicação para executar a inicialização.')
     if (code === 'ER_NO_SUCH_TABLE') return fail('Uma tabela necessária ainda não existe. Verifique a inicialização da base de dados.')
+    if (code === 'WARN_DATA_TRUNCATED' || code === 'ER_WARN_DATA_OUT_OF_RANGE') return fail('A base de dados recusou um valor da conta. A estrutura foi ajustada na inicialização; consulte o código do servidor se persistir.')
     return fail(`Não foi possível concluir o pedido. Código: ${code ?? 'UNKNOWN'}.`)
   }
   return ok('Conta registada e titular notificado.')

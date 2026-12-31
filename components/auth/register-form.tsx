@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SelectNative } from '@/components/select-native'
-import { normalizeDocumentNumber } from '@/lib/income-document'
+import { documentNumberPattern, normalizeDocumentNumber } from '@/lib/income-document'
 
 type Municipio = { id: number; nome: string; provincia: string }
 
@@ -61,6 +61,23 @@ export function RegisterForm({ municipios }: { municipios: Municipio[] }) {
     if (pending) return
     if (!documentoFrente || (form.documento_tipo === 'BILHETE_IDENTIDADE' && !documentoVerso) || !comprovativo) {
       setError('Anexe o documento de identificação e o comprovativo de trabalho ou rendimento.')
+      return
+    }
+    if (form.documento_tipo === 'BILHETE_IDENTIDADE' && !documentNumberPattern.test(form.documento_numero)) {
+      setSelectedDocument('BILHETE_IDENTIDADE')
+      setError('O número do BI deve ter 9 dígitos, 2 letras e 3 dígitos.')
+      return
+    }
+    if (!documentNumberPattern.test(form.comprovativoNumero)) {
+      setSelectedDocument(form.comprovativoTipo)
+      setError('Indique o número do comprovativo no formato de 9 dígitos, 2 letras e 3 dígitos.')
+      return
+    }
+    const images = [documentoFrente, documentoVerso].filter((file): file is File => Boolean(file))
+    if (images.some((file) => file.size < 1 || file.size > 5_000_000 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) ||
+      comprovativo.size < 1 || comprovativo.size > 5_000_000 ||
+      !['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(comprovativo.type)) {
+      setError('Use imagens JPEG, PNG ou WebP, ou PDF para o comprovativo, até 5 MB por ficheiro.')
       return
     }
     setError(null)
