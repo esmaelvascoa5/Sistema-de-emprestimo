@@ -1,4 +1,6 @@
-import { sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { db } from '@/lib/db'
+import { banco, contaBancaria, pagamento } from '@/lib/db/schema'
 import { firstRow, rows, toNum } from './raw'
 
 export type DevedorResumo = {
@@ -269,15 +271,13 @@ export async function getDevedorPropostas(userId: string) {
 }
 
 export async function getDevedorContratos(userId: string) {
-  return rows<ContratoPortal>(sql`
+  const contratos = await rows<Omit<ContratoPortal, 'iban_credor' | 'express_credor' | 'banco_credor' | 'ultimo_iban_pagamento' | 'ultimo_express_pagamento'> & { credor_id: string }>(sql`
     select c.id, c.numero_contrato, c.valor_emprestimo + 0.0 as valor_emprestimo, c.status,
            c.data_contrato as data_contrato, c.data_vencimento as data_vencimento,
            coalesce(co.taxa_juros, 0) + 0.0 as taxa_juros,
            coalesce(co.quantidade_parcelas, 0) as quantidade_parcelas,
            coalesce(co.valor_parcela, 0) + 0.0 as valor_parcela,
-           cred.name as contraparte_nome, cred.sobrenome as contraparte_sobrenome,
-           destino.iban as iban_credor, destino.express as express_credor, banco_destino.nome as banco_credor,
-           ultimo.iban as ultimo_iban_pagamento, ultimo.express as ultimo_express_pagamento,
+           cred.id as credor_id, cred.name as contraparte_nome, cred.sobrenome as contraparte_sobrenome,
            (select count(*) from parcelas_emprestimo pa where pa.contrato_emprestimo_id = c.id and pa.status = 'PAGA') + 0 as pagas,
            (select count(*) from parcelas_emprestimo pa where pa.contrato_emprestimo_id = c.id and pa.status = 'VENCIDA') + 0 as vencidas,
            (select coalesce(sum(pa.valor_pago), 0) from parcelas_emprestimo pa where pa.contrato_emprestimo_id = c.id) + 0.0 as pago,
@@ -285,21 +285,42 @@ export async function getDevedorContratos(userId: string) {
            (select min(pa.data_vencimento) from parcelas_emprestimo pa where pa.contrato_emprestimo_id = c.id and pa.status in ('PENDENTE', 'VENCIDA', 'PARCIAL')) as proximo_vencimento
     from contrato_emprestimo c
     join \`user\` cred on cred.id = c.usuario_dinh_id
-    left join conta_bancaria destino on destino.id = (
-      select cb.id from conta_bancaria cb join banco b on b.id = cb.banco_id
-      where cb.usuario_id = c.usuario_dinh_id and cb.status = 'ATIVA' and cb.simulada = false and b.status = 'ATIVO'
-      order by (cb.iban is not null and cb.iban <> '') desc, (cb.express is not null and cb.express <> '') desc, cb.id desc limit 1
-    )
-    left join banco banco_destino on banco_destino.id = destino.banco_id
-    left join pagamento ultimo on ultimo.id = (
-      select pg.id from pagamento pg where pg.contrato_emprestimo_id = c.id
-      and pg.metodo_pagamento in ('TRANSFERENCIA', 'EXPRESS') and pg.status in ('PENDENTE', 'CONFIRMADO')
-      order by pg.id desc limit 1
-    )
     left join condicoes_emprestimo co on co.id = c.condicao_emprestimo_id
     where c.usuario_solicitante_id = ${userId}
     order by c.data_contrato desc
   `)
+  if (!contratos.length) return []
+
+  const credores = [...new Set(contratos.map((contrato) => contrato.credor_id))]
+  const ids = contratos.map((contrato) => contrato.id)
+  const [contas, pagamentos] = await Promise.all([
+    db.select({ usuarioId: contaBancaria.usuarioId, iban: contaBancaria.iban, express: contaBancaria.express, banco: banco.nome })
+      .from(contaBancaria).innerJoin(banco, eq(banco.id, contaBancaria.bancoId))
+      .where(and(inArray(contaBancaria.usuarioId, credores), eq(contaBancaria.status, 'ATIVA'), eq(contaBancaria.simulada, false), eq(banco.status, 'ATIVO')))
+      .orderBy(desc(contaBancaria.id)),
+    db.select({ contratoId: pagamento.contratoEmprestimoId, iban: pagamento.iban, express: pagamento.express })
+      .from(pagamento)
+      .where(and(inArray(pagamento.contratoEmprestimoId, ids), inArray(pagamento.metodoPagamento, ['TRANSFERENCIA', 'EXPRESS']), inArray(pagamento.status, ['PENDENTE', 'CONFIRMADO'])))
+      .orderBy(desc(pagamento.id)),
+  ])
+  const contasPorCredor = new Map<string, (typeof contas)[number]>()
+  for (const conta of contas) {
+    const atual = contasPorCredor.get(conta.usuarioId)
+    if (!atual || (!atual.iban && conta.iban) || (!!atual.iban === !!conta.iban && !atual.express && conta.express)) {
+      contasPorCredor.set(conta.usuarioId, conta)
+    }
+  }
+  const pagamentosPorContrato = new Map<number, (typeof pagamentos)[number]>()
+  for (const pagamento of pagamentos) {
+    if (!pagamentosPorContrato.has(pagamento.contratoId)) pagamentosPorContrato.set(pagamento.contratoId, pagamento)
+  }
+  return contratos.map(({ credor_id, ...contrato }) => {
+    const conta = contasPorCredor.get(credor_id)
+    const pagamento = pagamentosPorContrato.get(contrato.id)
+    return { ...contrato, iban_credor: conta?.iban ?? null, express_credor: conta?.express ?? null,
+      banco_credor: conta?.banco ?? null, ultimo_iban_pagamento: pagamento?.iban ?? null,
+      ultimo_express_pagamento: pagamento?.express ?? null }
+  })
 }
 
 export async function getDevedorParcelas(userId: string) {
