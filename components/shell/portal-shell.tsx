@@ -9,9 +9,11 @@ import {
   HandshakeIcon,
   FileSignatureIcon,
   BanknoteIcon,
+  BellIcon,
   MessageSquareWarningIcon,
   MenuIcon,
   LogOutIcon,
+  UserRoundIcon,
   LandmarkIcon,
   CalendarClockIcon,
   ChevronDownIcon,
@@ -117,6 +119,8 @@ export function PortalShell({
     item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`)
 
   const home = role === 'DEVEDOR' ? '/devedor' : '/credor'
+  const notificationsHref = `${home}/notificacoes`
+  const profileHref = `${home}/perfil`
 
   return (
     <div className="min-h-dvh bg-background">
@@ -146,6 +150,22 @@ export function PortalShell({
           </p>
 
           <div className="ml-auto flex items-center gap-1.5">
+            <Button
+              variant="ghost"
+              size="icon"
+              nativeButton={false}
+              render={<Link href={notificationsHref} />}
+              aria-label={`Notificações${counts.notificacoes ? `: ${counts.notificacoes} por ler` : ''}`}
+              className="relative"
+            >
+              <BellIcon className="size-4" />
+              {counts.notificacoes > 0 && (
+                <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] leading-4 font-semibold text-primary-foreground">
+                  {counts.notificacoes > 99 ? '99+' : counts.notificacoes}
+                </span>
+              )}
+            </Button>
+
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -175,6 +195,10 @@ export function PortalShell({
                     </span>
                     <span className="text-xs font-normal text-muted-foreground">{user.email}</span>
                   </DropdownMenuLabel>
+                  <DropdownMenuItem render={<Link href={profileHref} />}>
+                    <UserRoundIcon className="size-4" />
+                    O meu perfil
+                  </DropdownMenuItem>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
