@@ -1,16 +1,37 @@
 'use server'
 
 import { z } from 'zod'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { ensurePaymentTables, ensureSchema } from '@/lib/db/ensure'
 import { contratoEmprestimo, distribuicaoPagamento, pagamento, participantesEmprestimo, user } from '@/lib/db/schema'
 import { requireAdmin, requireCredor } from '@/lib/session'
 import { applyPaymentEffects } from '@/lib/payments'
-import { ok, fail, firstIssue } from '@/lib/action-utils'
+import { ok, fail, firstIssue, notify } from '@/lib/action-utils'
 import type { ActionResult } from '@/components/action-button'
 
 const idSchema = z.object({ id: z.coerce.number().int().positive() })
+
+export async function rejectCreditorPayment(input: z.infer<typeof idSchema>): Promise<ActionResult> {
+  const me = await requireCredor()
+  const parsed = idSchema.safeParse(input)
+  if (!parsed.success) return fail(firstIssue(parsed.error))
+  try {
+    return await db.transaction(async (tx) => {
+      const [pg] = await tx.select().from(pagamento).where(eq(pagamento.id, parsed.data.id)).for('update')
+      if (!pg || pg.status !== 'PENDENTE') return fail('Este pagamento já foi processado ou não existe.')
+      const [contrato] = await tx.select({ credorId: contratoEmprestimo.usuarioDinhId, numero: contratoEmprestimo.numeroContrato })
+        .from(contratoEmprestimo).where(eq(contratoEmprestimo.id, pg.contratoEmprestimoId))
+      if (!contrato || contrato.credorId !== me.id) return fail('Este pagamento não pertence ao seu contrato.')
+      await tx.update(pagamento).set({ status: 'REJEITADO' }).where(and(eq(pagamento.id, pg.id), eq(pagamento.status, 'PENDENTE')))
+      await notify(tx, pg.usuarioSolicitanteId, 'Pagamento não recebido', `O credor não confirmou a receção do pagamento do contrato ${contrato.numero}. Verifique a transferência antes de voltar a registar.`)
+      return ok('Pagamento marcado como não recebido.')
+    })
+  } catch (error) {
+    console.error('[pagamentos] Falha ao rejeitar recebimento:', error)
+    return fail('Não foi possível atualizar o pagamento. Tente novamente.')
+  }
+}
 
 export async function confirmCreditorPayment(input: z.infer<typeof idSchema>): Promise<ActionResult> {
   const me = await requireCredor()

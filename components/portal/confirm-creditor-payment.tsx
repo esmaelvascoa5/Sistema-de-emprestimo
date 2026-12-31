@@ -1,11 +1,12 @@
 'use client'
 
-import { CheckIcon } from 'lucide-react'
+import { CheckIcon, XIcon } from 'lucide-react'
 import { ActionButton } from '@/components/action-button'
-import { confirmCreditorPayment } from '@/app/actions/payments'
+import { confirmCreditorPayment, rejectCreditorPayment } from '@/app/actions/payments'
 
 export function ConfirmCreditorPayment({ id }: { id: number }) {
   return (
+    <>
     <ActionButton
       size="sm"
       action={() => confirmCreditorPayment({ id })}
@@ -18,5 +19,10 @@ export function ConfirmCreditorPayment({ id }: { id: number }) {
       <CheckIcon className="size-4" />
       Confirmar recebimento
     </ActionButton>
+    <ActionButton size="sm" variant="outline" action={() => rejectCreditorPayment({ id })}
+      confirm={{ title: 'Pagamento não recebido?', description: 'O devedor será notificado de que o recebimento não foi confirmado.', confirmLabel: 'Marcar como não recebido' }}>
+      <XIcon className="size-4" /> Não recebido
+    </ActionButton>
+    </>
   )
 }
