@@ -302,6 +302,7 @@ export async function lookupInternalCreditorIban(input: z.infer<typeof ibanLooku
   const parsed = ibanLookupSchema.safeParse(input)
   if (!parsed.success) return { ok: false as const, error: firstIssue(parsed.error) }
   const normalized = parsed.data.iban.replace(/\s/g, '').toUpperCase()
+  try {
   const [account] = await db.select({ titular: user.name, sobrenome: user.sobrenome, banco: banco.nome })
     .from(contaBancaria)
     .innerJoin(user, eq(user.id, contaBancaria.usuarioId))
@@ -312,6 +313,12 @@ export async function lookupInternalCreditorIban(input: z.infer<typeof ibanLooku
       sql`${contaBancaria.status} in ('ATIVA', 'SIMULADA')`)).limit(1)
   if (!account) return { ok: false as const, error: 'Esta referência não pertence a uma conta interna disponível do credor deste contrato.' }
   return { ok: true as const, titular: `${account.titular} ${account.sobrenome}`.trim(), banco: account.banco }
+  } catch (error) {
+    const failure = error as { code?: string; cause?: { code?: string } }
+    const code = failure.cause?.code ?? failure.code ?? 'UNKNOWN'
+    console.error('[pagamento interno] Consulta da conta falhou:', code)
+    return { ok: false as const, error: `Não foi possível consultar a conta interna. Código: ${code}. Tente novamente ou contacte o administrador.` }
+  }
 }
 
 export async function lookupCreditorIban(input: z.infer<typeof ibanLookupSchema>) {
