@@ -200,15 +200,23 @@ function ExtensionDialog({ parcela, onClose }: { parcela: ParcelaPortal; onClose
   const [data, setData] = React.useState('')
   const [motivo, setMotivo] = React.useState('')
   const [pending, setPending] = React.useState(false)
-  const [quote, setQuote] = React.useState<{ date: string; fee: number; days: number; weeks: number; requestedPercent: number; requestedFee: number; agreed: boolean; total: number } | null>(null)
-  async function calculate() {
-    setPending(true)
-    try {
-      const result = await quotePaymentExtension({ parcelaId: parcela.id, dataSolicitada: data })
-      if (!result.ok) { toast.error(result.error); setQuote(null); return }
-      setQuote({ date: data, fee: result.fee, days: result.days, weeks: result.weeks, requestedPercent: result.requestedPercent, requestedFee: result.requestedFee, agreed: result.agreed, total: result.total })
-    } catch { toast.error('Não foi possível calcular o custo.') } finally { setPending(false) }
-  }
+  const [quoting, setQuoting] = React.useState(false)
+  const [quoteError, setQuoteError] = React.useState('')
+  const [quote, setQuote] = React.useState<{ date: string; fee: number; days: number; weeks: number; requestedPercent: number; requestedFee: number; agreed: boolean; outstanding: number; projectedTotal: number; total: number } | null>(null)
+  React.useEffect(() => {
+    let active = true
+    setQuote(null)
+    setQuoteError('')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) { setQuoting(false); return }
+    setQuoting(true)
+    void quotePaymentExtension({ parcelaId: parcela.id, dataSolicitada: data }).then((result) => {
+      if (!active) return
+      if (!result.ok) { setQuoteError(result.error); return }
+      setQuote({ date: data, fee: result.fee, days: result.days, weeks: result.weeks, requestedPercent: result.requestedPercent, requestedFee: result.requestedFee, agreed: result.agreed, outstanding: result.outstanding, projectedTotal: result.projectedTotal, total: result.total })
+    }).catch(() => { if (active) setQuoteError('Não foi possível calcular o custo.') })
+      .finally(() => { if (active) setQuoting(false) })
+    return () => { active = false }
+  }, [data, parcela.id])
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     setPending(true)
@@ -222,13 +230,16 @@ function ExtensionDialog({ parcela, onClose }: { parcela: ParcelaPortal; onClose
     <DialogHeader><DialogTitle>Pedir extensão do vencimento</DialogTitle><DialogDescription>O credor irá decidir se aceita a nova data. Se recusar, receberá a resposta no sistema.</DialogDescription></DialogHeader>
     <form onSubmit={submit} className="space-y-4">
       <div className="space-y-1.5"><Label htmlFor="extension-date">Nova data pretendida</Label><Input id="extension-date" type="date" min={tomorrow} required value={data} onChange={(e) => { setData(e.target.value); setQuote(null) }} /></div>
-      <Button type="button" variant="outline" disabled={!data || pending} onClick={() => void calculate()}>Calcular custo da extensão</Button>
+      {quoting && <p role="status" className="text-sm text-muted-foreground">A calcular o novo total...</p>}
+      {quoteError && <p role="alert" className="text-sm text-destructive">{quoteError}</p>}
       {quote?.date === data && <div role="status" className="space-y-1 text-sm">
         <p>Dias adicionais: {quote.days} · Semanas iniciadas: {quote.weeks}</p>
-        <p>Estimativa semanal: {quote.requestedPercent}% · {formatKz(quote.requestedFee, true)}</p>
+        <p>Valor em dívida: {formatKz(quote.outstanding, true)}</p>
+        <p>Encargo semanal calculado: {quote.requestedPercent}% · {formatKz(quote.requestedFee, true)}</p>
+        <p className="font-medium">Total projetado a 2% por semana: {formatKz(quote.projectedTotal, true)}</p>
         {!quote.agreed && <p>Sem acordo semanal registado, não se aplica encargo de extensão.</p>}
         <p>Encargo aplicado com limite de 2% da prestação, incluindo multas existentes: {formatKz(quote.fee, true)}</p>
-        <p className="font-semibold">Total a pagar: {formatKz(quote.total, true)}</p>
+        <p className="font-semibold">Total a pagar com o limite de mora: {formatKz(quote.total, true)}</p>
       </div>}
       <div className="space-y-1.5"><Label htmlFor="extension-reason">Motivo</Label><Textarea id="extension-reason" required minLength={10} maxLength={1000} rows={4} value={motivo} onChange={(e) => setMotivo(e.target.value)} /></div>
       <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Cancelar</Button><Button type="submit" disabled={pending || quote?.date !== data || !data || motivo.trim().length < 10}>Enviar ao credor</Button></DialogFooter>

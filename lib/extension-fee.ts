@@ -17,7 +17,13 @@ export function calculateExtensionFee(input: {
   const remainingLimit = Math.max(0, Math.round(installment * 2) / 100 - (input.multa ?? 0))
   const fee = input.agreed ? Math.round(Math.min(requestedFee, remainingLimit) * 100) / 100 : 0
   const outstanding = Math.max(0, input.principal + input.juros + (input.multa ?? 0) - input.pago)
-  return { days, weeks, agreed: input.agreed, requestedPercent, requestedFee, fee, outstanding: Math.round(outstanding * 100) / 100, total: Math.round((outstanding + fee) * 100) / 100 }
+  const round = (value: number) => Math.round(value * 100) / 100
+  return {
+    days, weeks, agreed: input.agreed, requestedPercent, requestedFee, fee,
+    outstanding: round(outstanding),
+    projectedTotal: round(outstanding + requestedFee),
+    total: round(outstanding + fee),
+  }
 }
 
 export function extensionWarningReason(requestId: number) {
