@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { SelectNative } from '@/components/select-native'
-import { getCreditorExpressAccounts, lookupCreditorIban, payOwnInstallment, requestRestructuring } from '@/app/actions/devedor'
+import { getCreditorExpressAccounts, getCreditorPaymentDestinations, lookupCreditorIban, payOwnInstallment, requestRestructuring } from '@/app/actions/devedor'
 import { quotePaymentExtension, requestPaymentExtension } from '@/app/actions/extensions'
 import { formatDate, formatKz, formatPercent, fullName } from '@/lib/format'
 import type { ContratoPortal, ParcelaPortal } from '@/lib/queries/portal'
@@ -90,14 +90,11 @@ export function DevedorContracts({
               {c.contas_credor.some((conta) => conta.iban || conta.express) && (
                 <section className="px-5 py-4">
                   <h3 className="text-sm font-semibold">Dados de pagamento do credor</h3>
-                  <ul className="mt-3 divide-y divide-border">
+                  <ul className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
                     {c.contas_credor.filter((conta) => conta.iban || conta.express).map((conta) => (
-                      <li key={conta.id} className="py-3">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-medium">{conta.banco}</span>
-                          <StatusBadge status={conta.status} />
-                        </div>
-                        <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+                      <li key={conta.id} className="min-w-0">
+                        <span className="text-sm font-medium">{conta.banco}</span>
+                        <dl className="mt-1 grid gap-1">
                           {conta.iban && <div className="min-w-0">
                             <dt className="text-xs text-muted-foreground">IBAN</dt>
                             <dd className="break-words font-mono text-sm tabular-nums">{conta.iban.replace(/\s/g, '').toUpperCase().replace(/(.{4})/g, '$1 ').trim()}</dd>
@@ -293,6 +290,8 @@ function PayDialog({
   const [valor, setValor] = React.useState(String(falta))
   const [metodo, setMetodo] = React.useState<(typeof METODOS)[number]>('TRANSFERENCIA')
   const [iban, setIban] = React.useState(contrato.iban_credor ?? '')
+  const [destinos, setDestinos] = React.useState<{ id: number; banco: string; iban: string | null }[]>([])
+  const [loadingDestinos, setLoadingDestinos] = React.useState(false)
   const [express, setExpress] = React.useState('')
   const [expressAccounts, setExpressAccounts] = React.useState<{ id: number; express: string | null; banco: string }[]>([])
   const [loadingExpress, setLoadingExpress] = React.useState(false)
@@ -302,15 +301,33 @@ function PayDialog({
   const [pending, setPending] = React.useState(false)
 
   React.useEffect(() => {
-    if (metodo !== 'TRANSFERENCIA' || !contrato.iban_credor) return
+    if (metodo !== 'TRANSFERENCIA') return
     let active = true
-    const initial = contrato.iban_credor.replace(/\s/g, '').toUpperCase()
-    setCheckingIban(true)
-    void lookupCreditorIban({ contratoId: contrato.id, iban: initial }).then((result) => {
-      if (active && result.ok) setLookup({ iban: initial, titular: result.titular, banco: result.banco })
-    }).catch(() => {}).finally(() => { if (active) setCheckingIban(false) })
+    setLoadingDestinos(true)
+    void getCreditorPaymentDestinations({ contratoId: contrato.id }).then((result) => {
+      if (!active) return
+      if (!result.ok) { setDestinos([]); setIban(''); return }
+      const accounts = result.accounts.filter((account) => Boolean(account.iban?.trim()))
+      setDestinos(accounts)
+      setIban((current) => accounts.some((account) => account.iban === current) ? current : accounts[0]?.iban ?? '')
+    }).catch(() => { if (active) { setDestinos([]); setIban(''); toast.error('Não foi possível carregar as contas do credor.') } })
+      .finally(() => { if (active) setLoadingDestinos(false) })
     return () => { active = false }
-  }, [metodo, contrato.id, contrato.iban_credor])
+  }, [metodo, contrato.id])
+
+  React.useEffect(() => {
+    if (metodo !== 'TRANSFERENCIA' || !iban) { setLookup(null); return }
+    let active = true
+    const normalized = iban.replace(/\s/g, '').toUpperCase()
+    setLookup(null)
+    setCheckingIban(true)
+    void lookupCreditorIban({ contratoId: contrato.id, iban: normalized }).then((result) => {
+      if (active && result.ok) setLookup({ iban: normalized, titular: result.titular, banco: result.banco })
+      else if (active && !result.ok) toast.error(result.error)
+    }).catch(() => { if (active) toast.error('Não foi possível verificar o IBAN.') })
+      .finally(() => { if (active) setCheckingIban(false) })
+    return () => { active = false }
+  }, [metodo, contrato.id, iban])
 
   React.useEffect(() => {
     if (metodo !== 'EXPRESS') return
@@ -375,29 +392,6 @@ function PayDialog({
     }
   }
 
-  async function verifyIban() {
-    const normalizedIban = iban.replaceAll(' ', '').toUpperCase()
-    if (!normalizedIban) {
-      toast.error('Indique o IBAN do credor.')
-      return
-    }
-    setCheckingIban(true)
-    try {
-      const result = await lookupCreditorIban({ contratoId: contrato.id, iban: normalizedIban })
-      if (!result.ok) {
-        setLookup(null)
-        toast.error(result.error)
-        return
-      }
-      setLookup({ iban: normalizedIban, titular: result.titular, banco: result.banco })
-    } catch {
-      setLookup(null)
-      toast.error('Não foi possível verificar o IBAN.')
-    } finally {
-      setCheckingIban(false)
-    }
-  }
-
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
@@ -451,23 +445,10 @@ function PayDialog({
           {metodo === 'TRANSFERENCIA' && (
             <div className="grid gap-2 rounded-lg border border-border bg-muted/30 p-3">
               <Label htmlFor="pay-iban">IBAN do credor</Label>
-              <div className="flex gap-2">
-                <Input
-                  id="pay-iban"
-                  value={iban}
-                  onChange={(event) => {
-                    setIban(event.target.value.toUpperCase())
-                    setLookup(null)
-                  }}
-                  maxLength={40}
-                  autoComplete="off"
-                  className="min-w-0 font-mono uppercase"
-                  required
-                />
-                <Button type="button" variant="outline" onClick={() => void verifyIban()} disabled={checkingIban || pending}>
-                  {checkingIban ? 'A verificar…' : 'Verificar'}
-                </Button>
-              </div>
+              <SelectNative id="pay-iban" value={iban} onChange={(event) => setIban(event.target.value)} required disabled={loadingDestinos || destinos.length === 0}>
+                <option value="">{loadingDestinos ? 'A carregar contas...' : 'Selecione uma conta do credor'}</option>
+                {destinos.map((conta) => conta.iban && <option key={conta.id} value={conta.iban}>{conta.banco} - {conta.iban}</option>)}
+              </SelectNative>
               {lookup && lookup.iban === iban.replaceAll(' ', '').toUpperCase() && (
                 <p role="status" className="text-xs text-foreground">
                   Titular: <strong>{lookup.titular}</strong> · Banco: <strong>{lookup.banco}</strong>
@@ -505,7 +486,7 @@ function PayDialog({
             <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" disabled={pending || (metodo === 'TRANSFERENCIA' && (checkingIban || !lookup || lookup.iban !== iban.replace(/\s/g, '').toUpperCase()))}>
               {pending ? <Loader2Icon className="size-4 animate-spin" /> : <BanknoteIcon className="size-4" />}
               Registar pagamento efetuado
             </Button>
