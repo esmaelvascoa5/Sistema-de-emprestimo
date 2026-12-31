@@ -3,7 +3,9 @@
 import { z } from 'zod'
 import { and, eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { auditLog, banco, contaBancaria, contratoEmprestimo, parcelasEmprestimo, pedidoEmprestimo, pedidoReestruturacao, propostaEmprestimo, user } from '@/lib/db/schema'
+import { auditLog, banco, comprovativoRendimento, contaBancaria, contratoEmprestimo, parcelasEmprestimo, pedidoEmprestimo, pedidoReestruturacao, propostaEmprestimo, user } from '@/lib/db/schema'
+import { incomeFileSchema } from '@/lib/income-document'
+import { encryptKycImage } from '@/lib/kyc-crypto'
 import { requireUser, requireDevedor } from '@/lib/session'
 import { ok, fail, firstIssue, notify, notifyAdmins, today } from '@/lib/action-utils'
 import { createContractFromProposal } from '@/lib/loan-contract'
@@ -100,6 +102,7 @@ export async function replyRestructuring(input: z.infer<typeof restructuringRepl
 }
 
 const createSchema = z.object({
+  ultimoSalario: incomeFileSchema.optional(),
   valorSolicitado: z.coerce
     .number({ error: 'Indique um montante válido.' })
     .finite('Montante inválido.')
@@ -121,6 +124,7 @@ export async function createLoanRequest(input: z.infer<typeof createSchema>): Pr
   const parsed = createSchema.safeParse(input)
   if (!parsed.success) return fail(firstIssue(parsed.error))
   const d = parsed.data
+  if (d.valorSolicitado > 100_000 && !d.ultimoSalario) return fail('Anexe o último salário para pedidos acima de 100.000 Kz.')
 
   const [openRequests] = await db.select({ total: sql<number>`count(*) + 0` }).from(pedidoEmprestimo).where(
     and(eq(pedidoEmprestimo.usuarioSolicitanteId, me.id), sql`${pedidoEmprestimo.status} in ('PENDENTE', 'EM_ANALISE')`),
@@ -136,9 +140,16 @@ export async function createLoanRequest(input: z.infer<typeof createSchema>): Pr
     dataLimite = d.dataLimite
   }
 
-  const [row] = await db
-    .insert(pedidoEmprestimo)
-    .values({
+  let salaryFile: string | null = null
+  if (d.valorSolicitado > 100_000 && d.ultimoSalario) {
+    try {
+      salaryFile = encryptKycImage(new Uint8Array(await d.ultimoSalario.arrayBuffer()), d.ultimoSalario.type)
+    } catch {
+      return fail('Não foi possível guardar o comprovativo do salário.')
+    }
+  }
+  const row = await db.transaction(async (tx) => {
+    const [created] = await tx.insert(pedidoEmprestimo).values({
       usuarioSolicitanteId: me.id,
       valorSolicitado: String(d.valorSolicitado),
       finalidade: d.finalidade,
@@ -149,8 +160,14 @@ export async function createLoanRequest(input: z.infer<typeof createSchema>): Pr
       quantidadeParcelas: d.temParcelas ? d.quantidadeParcelas : 1,
       temParcelas: d.temParcelas,
       status: 'PENDENTE',
-    })
-    .$returningId()
+    }).$returningId()
+    if (salaryFile) {
+      await tx.insert(comprovativoRendimento).values({
+        usuarioId: me.id, pedidoId: created.id, tipo: 'ULTIMO_SALARIO', arquivo: salaryFile,
+      })
+    }
+    return created
+  })
 
   const admins = await db.select({ id: user.id }).from(user).where(eq(user.tipo, 'ADMIN'))
   for (const a of admins) {

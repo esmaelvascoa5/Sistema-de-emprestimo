@@ -148,6 +148,8 @@ function NewRequestDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
   const router = useRouter()
   const [pending, setPending] = React.useState(false)
   const [form, setForm] = React.useState(EMPTY_FORM)
+  const [ultimoSalario, setUltimoSalario] = React.useState<File | null>(null)
+  const requiresSalary = Number(form.valorSolicitado) > 100_000
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((f) => ({ ...f, [key]: value }))
@@ -158,6 +160,7 @@ function NewRequestDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
     e.preventDefault()
     if (pending) return
     setPending(true)
+    try {
     const result = await createLoanRequest({
       valorSolicitado: Number(form.valorSolicitado),
       quantidadeParcelas: Number(form.quantidadeParcelas),
@@ -165,21 +168,27 @@ function NewRequestDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
       dataLimite: form.dataLimite,
       finalidade: form.finalidade,
       descricao: form.descricao,
+      ultimoSalario: requiresSalary ? ultimoSalario ?? undefined : undefined,
     })
-    setPending(false)
     if (result.ok) {
       toast.success(result.message ?? 'Pedido submetido.')
       setForm(EMPTY_FORM)
+      setUltimoSalario(null)
       onOpenChange(false)
       router.refresh()
     } else {
       toast.error(result.error)
     }
+    } catch {
+      toast.error('Não foi possível submeter o pedido. Tente novamente.')
+    } finally {
+      setPending(false)
+    }
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Novo pedido de empréstimo</DialogTitle>
           <DialogDescription>
@@ -265,6 +274,14 @@ function NewRequestDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
             />
           </div>
 
+          {requiresSalary && (
+            <div className="grid gap-1.5 rounded-lg border bg-muted/30 p-3">
+              <Label htmlFor="req-salary">Comprovativo do último salário</Label>
+              <Input id="req-salary" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required
+                onChange={(e) => setUltimoSalario(e.target.files?.[0] ?? null)} />
+              <p className="text-xs text-muted-foreground">Para pedidos acima de 100.000 Kz. JPEG, PNG, WebP ou PDF até 5 MB.</p>
+            </div>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
               Cancelar

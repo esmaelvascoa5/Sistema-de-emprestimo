@@ -3,11 +3,20 @@ import { requireAdmin } from '@/lib/session'
 import { rows } from '@/lib/queries/raw'
 import { PageHeader } from '@/components/page-header'
 import { DocumentsModule, type DocumentoRow } from '@/components/modules/documents-module'
+import { IncomeDocuments } from '@/components/modules/income-documents'
+import { desc, eq } from 'drizzle-orm'
+import { db } from '@/lib/db'
+import { comprovativoRendimento, user } from '@/lib/db/schema'
 
 export const metadata = { title: 'Documentos' }
 
 export default async function DocumentosPage() {
   await requireAdmin()
+  const incomeDocuments = await db.select({
+    id: comprovativoRendimento.id, name: user.name, sobrenome: user.sobrenome,
+    tipo: comprovativoRendimento.tipo, pedidoId: comprovativoRendimento.pedidoId, status: comprovativoRendimento.status,
+  }).from(comprovativoRendimento).innerJoin(user, eq(user.id, comprovativoRendimento.usuarioId))
+    .orderBy(desc(comprovativoRendimento.id)).limit(100)
   const documentos = await rows<DocumentoRow>(sql`
     select d.id, d.usuario_id, d.tipo_documento, d.numero_documento,
            d.data_emissao as data_emissao, d.data_validacao as data_validacao, d.status,
@@ -35,6 +44,7 @@ export default async function DocumentosPage() {
         description={`${documentos.length} documentos submetidos · ${validados} validados, ${pendentes} pendentes e ${rejeitados} rejeitados. A validação é feita manualmente pelos serviços administrativos.`}
       />
       <DocumentsModule rows={documentos} />
+      <IncomeDocuments rows={incomeDocuments.map((row) => ({ ...row, name: `${row.name} ${row.sobrenome}` }))} />
     </>
   )
 }

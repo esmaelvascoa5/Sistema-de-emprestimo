@@ -32,7 +32,6 @@ export function ProfileForms({ profile, municipios }: { profile: ProfileData & {
     telefone: profile.telefone ?? '',
     telefone2: profile.telefone2 ?? '',
     rendimentoMensal: profile.rendimentoMensal ?? '',
-    despesasMensais: profile.despesasMensais ?? '',
     nif: profile.nif ?? '',
     municipioId: profile.municipioId ? String(profile.municipioId) : '',
   })
@@ -113,10 +112,7 @@ export function ProfileForms({ profile, municipios }: { profile: ProfileData & {
               <Label htmlFor="pf-rendimento">Rendimento mensal (Kz)</Label>
               <Input id="pf-rendimento" type="number" min="0" step="0.01" value={form.rendimentoMensal} onChange={(e) => setForm((f) => ({ ...f, rendimentoMensal: e.target.value }))} />
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="pf-despesas">Despesas mensais essenciais (Kz)</Label>
-              <Input id="pf-despesas" type="number" min="0" step="0.01" value={form.despesasMensais} onChange={(e) => setForm((f) => ({ ...f, despesasMensais: e.target.value }))} />
-            </div>
+
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="pf-email">E-mail</Label>

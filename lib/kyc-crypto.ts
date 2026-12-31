@@ -17,7 +17,7 @@ export function encryptKycImage(bytes: Uint8Array, mimeType: string) {
 }
 
 export function decryptKycImage(value: string) {
-  const match = value.match(/^enc:v1:(image\/(?:jpeg|png|webp)):([A-Za-z0-9+/=]+)$/)
+  const match = value.match(/^enc:v1:(image\/(?:jpeg|png|webp)|application\/pdf):([A-Za-z0-9+/=]+)$/)
   if (!match) throw new Error('Formato de imagem KYC inválido.')
   const payload = Buffer.from(match[2], 'base64')
   if (payload.length < 29) throw new Error('Imagem KYC inválida.')

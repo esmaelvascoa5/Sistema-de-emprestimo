@@ -66,10 +66,18 @@ export async function completeBankRequest(input: z.infer<typeof completeSchema>)
       if (!request || request.estado !== 'PENDENTE') throw new Error('Pedido já processado.')
       const [duplicate] = await tx.select({ id: contaBancaria.id }).from(contaBancaria).where(eq(contaBancaria.iban, d.iban))
       if (duplicate) throw new Error('Este IBAN já está registado.')
-      const [account] = await tx.insert(contaBancaria).values({ usuarioId: request.usuarioId, bancoId: request.bancoId, numeroConta: d.numeroConta, iban: d.iban, express: d.express || null, tipo: 'SIMULADA', status: 'SIMULADA' }).$returningId()
+      const [account] = await tx.insert(contaBancaria).values({ usuarioId: request.usuarioId, bancoId: request.bancoId, numeroConta: d.numeroConta, iban: d.iban, express: d.express || null, tipo: 'CORRENTE', status: 'SUSPENSA', simulada: true }).$returningId()
       await tx.update(pedidoContaBancaria).set({ estado: 'CONCLUIDO', contaId: account.id }).where(eq(pedidoContaBancaria.id, request.id))
       await notify(tx, request.usuarioId, 'Conta simulada criada', `Banco ${holder.holder.banco}. NBA simulado ${d.numeroConta}. IBAN simulado ${d.iban}. Os dados estão disponíveis no seu perfil.`)
     })
-  } catch (error) { return fail(error instanceof Error ? error.message : 'Não foi possível concluir o pedido.') }
+  } catch (error) {
+    const cause = (error as { cause?: { code?: string }; code?: string } | null)?.cause
+    const code = cause?.code ?? (error as { code?: string } | null)?.code
+    console.error('Falha ao registar conta simulada', code ?? 'UNKNOWN')
+    if (code === 'ER_DUP_ENTRY') return fail('A conta simulada já está registada.')
+    if (code === 'ER_NO_REFERENCED_ROW_2') return fail('O banco ou titular deste pedido já não existe.')
+    if (code === 'ER_BAD_FIELD_ERROR') return fail('A estrutura da tabela ainda não foi atualizada. Reinicie a aplicação para executar a inicialização.')
+    return fail('Não foi possível concluir o pedido. Consulte o código do erro na consola do servidor.')
+  }
   return ok('Conta registada e titular notificado.')
 }

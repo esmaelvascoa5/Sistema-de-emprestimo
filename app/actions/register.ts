@@ -6,7 +6,8 @@ import { eq } from 'drizzle-orm'
 import { hashPassword } from 'better-auth/crypto'
 import { db } from '@/lib/db'
 import { encryptKycImage } from '@/lib/kyc-crypto'
-import { account, documento, municipios, user } from '@/lib/db/schema'
+import { account, comprovativoRendimento, documento, municipios, user } from '@/lib/db/schema'
+import { documentNumberPattern, incomeFileSchema } from '@/lib/income-document'
 import { ok, fail, firstIssue, notify, notifyAdmins } from '@/lib/action-utils'
 import type { ActionResult } from '@/components/action-button'
 
@@ -26,19 +27,14 @@ const schema = z
       .optional()
       .default(''),
     rendimentoMensal: z.coerce.number().finite().nonnegative().max(1_000_000_000).optional(),
-    despesasMensais: z.coerce.number().finite().nonnegative().max(1_000_000_000).optional(),
+    comprovativoTipo: z.enum(['DECLARACAO_TRABALHO', 'COMPROVATIVO_RENDIMENTOS']).optional(),
+    comprovativoNumero: z.string().trim().toUpperCase().optional(),
+    comprovativoArquivo: incomeFileSchema.optional(),
     municipio_id: z.coerce.number().int().positive('Selecione o município.'),
     documento_tipo: z.enum(['BILHETE_IDENTIDADE', 'PASSAPORTE', 'COMPROVATIVO_RENDIMENTOS'], {
       error: 'Escolha o tipo de documento.',
     }),
     documento_numero: z.string().trim().min(3, 'Indique o número do documento.').max(60, 'Número demasiado longo.'),
-    documento_emissao: z
-      .string()
-      .trim()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Data de emissão inválida.')
-      .optional()
-      .or(z.literal(''))
-      .default(''),
     documento_frente: z.file().max(5_000_000, 'A imagem da frente deve ter até 5 MB.').mime(['image/jpeg', 'image/png', 'image/webp']).optional(),
     documento_verso: z.file().max(5_000_000, 'A imagem do verso deve ter até 5 MB.').mime(['image/jpeg', 'image/png', 'image/webp']).optional(),
     password: z.string().min(8, 'A palavra-passe deve ter pelo menos 8 caracteres.').max(72),
@@ -47,6 +43,14 @@ const schema = z
   .refine((d) => d.password === d.confirmPassword, {
     message: 'As palavras-passe não coincidem.',
     path: ['confirmPassword'],
+  })
+  .refine((d) => d.tipo !== 'DEVEDOR' || Boolean(d.comprovativoTipo && d.comprovativoArquivo && documentNumberPattern.test(d.comprovativoNumero ?? '')), {
+    message: 'Indique o tipo, o número no formato do NIF e anexe o comprovativo.',
+    path: ['comprovativoNumero'],
+  })
+  .refine((d) => d.documento_tipo !== 'BILHETE_IDENTIDADE' || documentNumberPattern.test(d.documento_numero.toUpperCase()), {
+    message: 'O número do BI deve ter 9 dígitos, 2 letras e 3 dígitos.',
+    path: ['documento_numero'],
   })
   .refine((d) => d.tipo !== 'DEVEDOR' || d.rendimentoMensal !== undefined, {
     message: 'Indique o rendimento mensal para a avaliação de capacidade.',
@@ -72,10 +76,14 @@ export async function registerAccount(input: z.infer<typeof schema>): Promise<Ac
   }
   let imageFront: string | null
   let imageTras: string | null
+  let incomeFile: string | null = null
   try {
     const images = await Promise.all([encryptImage(d.documento_frente), encryptImage(d.documento_verso)])
     imageFront = images[0]
     imageTras = images[1]
+    if (d.tipo === 'DEVEDOR' && d.comprovativoArquivo) {
+      incomeFile = encryptKycImage(new Uint8Array(await d.comprovativoArquivo.arrayBuffer()), d.comprovativoArquivo.type)
+    }
   } catch (error) {
     console.error('[register] Falha ao cifrar imagens KYC:', error)
     return fail('Configure KYC_ENCRYPTION_KEY para guardar imagens de identificação com segurança.')
@@ -92,7 +100,7 @@ export async function registerAccount(input: z.infer<typeof schema>): Promise<Ac
         telefone: d.telefone || null,
         nif: d.nif || null,
         rendimentoMensal: d.rendimentoMensal === undefined ? null : String(d.rendimentoMensal),
-        despesasMensais: d.despesasMensais === undefined ? null : String(d.despesasMensais),
+        despesasMensais: null,
         tipo: d.tipo,
         status: 'PENDENTE',
         municipio_id: d.municipio_id,
@@ -101,11 +109,16 @@ export async function registerAccount(input: z.infer<typeof schema>): Promise<Ac
         usuarioId: id,
         tipoDocumento: d.documento_tipo,
         numeroDocumento: d.documento_numero,
-        dataEmissao: d.documento_emissao || null,
+        dataEmissao: null,
         imageFront,
         imageTras,
         status: 'PENDENTE',
       })
+      if (d.tipo === 'DEVEDOR' && incomeFile && d.comprovativoTipo) {
+        await tx.insert(comprovativoRendimento).values({
+          usuarioId: id, tipo: d.comprovativoTipo, numero: d.comprovativoNumero, arquivo: incomeFile,
+        })
+      }
       await tx.insert(account).values({
         id: `acc_${randomUUID().replaceAll('-', '')}`,
         accountId: id,

@@ -154,6 +154,7 @@ export async function toggleAccountStatus(input: z.infer<typeof idSchema>): Prom
   if (!parsed.success) return fail(firstIssue(parsed.error))
   const [acc] = await db.select().from(contaBancaria).where(eq(contaBancaria.id, parsed.data.id))
   if (!acc) return fail('Conta bancária não encontrada.')
+  if (acc.simulada) return fail('Uma conta simulada não pode ser ativada para pagamentos reais.')
   const novo = acc.status === 'ATIVA' ? 'SUSPENSA' : 'ATIVA'
   await db.update(contaBancaria).set({ status: novo }).where(eq(contaBancaria.id, acc.id))
   return ok(novo === 'ATIVA' ? 'Conta reativada.' : 'Conta suspensa.')

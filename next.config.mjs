@@ -9,7 +9,7 @@ const nextConfig = {
   },
   experimental: {
     serverActions: {
-      bodySizeLimit: '11mb',
+      bodySizeLimit: '17mb',
     },
   },
   outputFileTracingIncludes: {

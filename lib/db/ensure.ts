@@ -11,6 +11,7 @@ const ADD_COLUMNS = [
   ['user', 'despesas_mensais', 'decimal(15,2) null'],
   ['notificacoes', 'id_parcela', 'int'],
   ['conta_bancaria', 'express', 'varchar(191)'],
+  ['conta_bancaria', 'simulada', 'boolean not null default false'],
   ['pedido_emprestimo', 'valor_arrecadado', "decimal(15,2) not null default 0"],
   ['pedido_emprestimo', 'origem', "varchar(40) not null default 'CREDOR'"],
   ['pedido_emprestimo', 'banco_id', 'int'],
@@ -170,6 +171,18 @@ async function initializeSchema() {
       criado_em datetime not null default current_timestamp
     )`)
     await createPaymentDistributionTable()
+    await connection.query(`create table if not exists comprovativo_rendimento (
+      id int not null auto_increment primary key,
+      usuario_id varchar(191) not null,
+      pedido_id int null,
+      tipo varchar(40) not null,
+      numero varchar(191) null,
+      arquivo longtext not null,
+      status varchar(40) not null default 'PENDENTE',
+      criado_em datetime not null default current_timestamp,
+      index idx_comprovativo_usuario (usuario_id),
+      index idx_comprovativo_pedido (pedido_id)
+    )`)
     await connection.query(`create table if not exists pedido_conta_bancaria (
       id int not null auto_increment primary key,
       usuario_id varchar(191) not null,

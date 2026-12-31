@@ -110,6 +110,7 @@ export const contaBancaria = mysqlTable('conta_bancaria', {
   express: varchar('express', { length: 191 }),
   tipo: status('tipo').notNull().default('CORRENTE'),
   status: status().notNull().default('ATIVA'),
+  simulada: boolean('simulada').notNull().default(false),
 })
 
 export const pedidoEmprestimo = mysqlTable('pedido_emprestimo', {
@@ -312,6 +313,17 @@ export const documento = mysqlTable('documento', {
   numeroLido: varchar('numero_lido', { length: 191 }),
   numeroConfere: status('numero_confere').notNull().default('PENDENTE'),
   status: status().notNull().default('PENDENTE'),
+})
+
+export const comprovativoRendimento = mysqlTable('comprovativo_rendimento', {
+  id: int('id').autoincrement().primaryKey(),
+  usuarioId: userId('usuario_id').notNull(),
+  pedidoId: int('pedido_id'),
+  tipo: status('tipo').notNull(),
+  numero: varchar('numero', { length: 191 }),
+  arquivo: longtext('arquivo').notNull(),
+  status: status().notNull().default('PENDENTE'),
+  criadoEm: datetime('criado_em').notNull().default(sql`CURRENT_TIMESTAMP`),
 })
 
 export const notificacoes = mysqlTable('notificacoes', {

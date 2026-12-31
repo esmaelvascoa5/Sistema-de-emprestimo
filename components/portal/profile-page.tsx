@@ -37,6 +37,7 @@ export async function PortalProfilePage({
         express: contaBancaria.express,
         tipo: contaBancaria.tipo,
         status: contaBancaria.status,
+        simulada: contaBancaria.simulada,
         banco: banco.nome,
       })
       .from(contaBancaria)

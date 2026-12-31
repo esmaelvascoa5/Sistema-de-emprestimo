@@ -12,7 +12,8 @@ export async function getShellData(adminId: string): Promise<{
       (select count(*) from pedido_emprestimo where status in ('PENDENTE', 'EM_ANALISE')) + 0 as pedidos,
       (select count(*) from proposta_emprestimo where status = 'PENDENTE') + 0 as propostas,
       (select count(*) from pagamento where status = 'PENDENTE') + 0 as pagamentos,
-      (select count(*) from documento where status = 'PENDENTE') + 0 as documentos,
+      (select count(*) from documento where status = 'PENDENTE') +
+      (select count(*) from comprovativo_rendimento where status = 'PENDENTE') + 0 as documentos,
       (select count(*) from pedido_conta_bancaria where estado = 'PENDENTE') + 0 as contas,
       (select count(*) from receita_plataforma where criado_em >= date_format(curdate(), '%Y-%m-01')) + 0 as ganhos,
       (select count(*) from notificacoes where not lida and usuario_id = ${adminId}) + 0 as notificacoes,

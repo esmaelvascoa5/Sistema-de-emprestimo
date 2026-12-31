@@ -13,7 +13,6 @@ import type { ActionResult } from '@/components/action-button'
 const profileSchema = z.object({
   telefone2: z.string().trim().max(30).optional().default(''),
   rendimentoMensal: z.string().trim().regex(/^\d{1,13}(\.\d{1,2})?$/).or(z.literal('')).optional().default(''),
-  despesasMensais: z.string().trim().regex(/^\d{1,13}(\.\d{1,2})?$/).or(z.literal('')).optional().default(''),
   email: z.string().trim().toLowerCase().email('Indique um e-mail válido.').max(191),
   municipioId: z.number().int().positive().nullable(),
   name: z.string().trim().min(2, 'Indique o nome próprio.').max(60),
@@ -50,7 +49,6 @@ export async function updateOwnProfile(input: z.infer<typeof profileSchema>): Pr
       telefone: d.telefone || null,
       telefone2: d.telefone2 || null,
       rendimentoMensal: d.rendimentoMensal || null,
-      despesasMensais: d.despesasMensais || null,
       nif: d.nif || null,
       municipio_id: d.municipioId,
       updatedAt: new Date(),
