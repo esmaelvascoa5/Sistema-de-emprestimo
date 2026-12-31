@@ -16,6 +16,9 @@ export const metadata: Metadata = {
     'Painel administrativo ESM Credix para pedidos de empréstimo, propostas, contratos, pagamentos, cobrança e análise de risco em Angola.',
 }
 
+// Every page depends on the session and live database state, so nothing can be prerendered at build time.
+export const dynamic = 'force-dynamic'
+
 export const viewport: Viewport = {
   themeColor: '#0d100f',
   width: 'device-width',
