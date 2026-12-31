@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/page-header'
 import { StatusBadge } from '@/components/status-badge'
 import { ProfileForms } from '@/components/modules/profile-forms'
 import { ProfilePhoto } from '@/components/modules/profile-photo'
-import { formatDate, initials } from '@/lib/format'
+import { formatDate } from '@/lib/format'
 
 export const metadata = { title: 'O meu perfil' }
 
@@ -15,8 +15,9 @@ export default async function PerfilPage() {
     select m.id, m.nome, p.nome as provincia from municipios m
     join provincias p on p.id = m.provincia_id order by p.nome, m.nome
   `)
-  const extra = await firstRow<{ municipio: string | null; provincia: string | null; image: string | null }>(sql`
-    select m.nome as municipio, p.nome as provincia, u.image
+  const extra = await firstRow<{ municipio: string | null; provincia: string | null; image: string | null; telefone2: string | null; rendimentoMensal: string | null; despesasMensais: string | null }>(sql`
+    select m.nome as municipio, p.nome as provincia, u.image, u.telefone2,
+           u.rendimento_mensal as rendimentoMensal, u.despesas_mensais as despesasMensais
     from \`user\` u
     left join municipios m on m.id = u.municipio_id
     left join provincias p on p.id = m.provincia_id
@@ -28,9 +29,8 @@ export default async function PerfilPage() {
       <PageHeader eyebrow="Conta" title="O meu perfil" description="Gerir os seus dados de administrador e as credenciais de acesso à Central de Operações." />
 
       <section className="mb-6 flex flex-wrap items-center gap-4 rounded-xl border border-border bg-card p-5">
-        <span className="flex size-14 items-center justify-center rounded-2xl border border-primary/40 bg-primary/10 font-display text-lg font-semibold text-primary">
-          {initials(admin.name, admin.sobrenome)}
-        </span>
+  
+        <ProfilePhoto image={extra?.image ?? null} name={admin.name + " " + admin.sobrenome} />
         <div className="min-w-0 flex-1">
           <p className="font-display text-lg font-semibold">
             {admin.name} {admin.sobrenome}
@@ -47,7 +47,6 @@ export default async function PerfilPage() {
         </div>
       </section>
 
-      <ProfilePhoto image={extra?.image ?? null} name={`${admin.name} ${admin.sobrenome}`} />
       <ProfileForms
         municipios={municipios}
         profile={{
@@ -56,6 +55,9 @@ export default async function PerfilPage() {
           sobrenome: admin.sobrenome ?? '',
           email: admin.email,
           telefone: admin.telefone,
+          telefone2: extra?.telefone2 ?? null,
+          rendimentoMensal: extra?.rendimentoMensal ?? null,
+          despesasMensais: extra?.despesasMensais ?? null,
           nif: admin.nif,
         }}
       />

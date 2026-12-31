@@ -11,7 +11,11 @@ import { ok, fail, firstIssue } from '@/lib/action-utils'
 import type { ActionResult } from '@/components/action-button'
 
 const profileSchema = z.object({
-  municipioId: z.coerce.number().int().positive('Selecione o município.'),
+  telefone2: z.string().trim().max(30).optional().default(''),
+  rendimentoMensal: z.string().trim().regex(/^\d{1,13}(\.\d{1,2})?$/).or(z.literal('')).optional().default(''),
+  despesasMensais: z.string().trim().regex(/^\d{1,13}(\.\d{1,2})?$/).or(z.literal('')).optional().default(''),
+  email: z.string().trim().toLowerCase().email('Indique um e-mail válido.').max(191),
+  municipioId: z.number().int().positive().nullable(),
   name: z.string().trim().min(2, 'Indique o nome próprio.').max(60),
   sobrenome: z.string().trim().min(2, 'Indique o sobrenome.').max(90),
   telefone: z.string().trim().max(30).optional().default(''),
@@ -30,14 +34,23 @@ export async function updateOwnProfile(input: z.infer<typeof profileSchema>): Pr
   const parsed = profileSchema.safeParse(input)
   if (!parsed.success) return fail(firstIssue(parsed.error))
   const d = parsed.data
-  const [municipio] = await db.select({ id: municipios.id }).from(municipios).where(eq(municipios.id, d.municipioId))
-  if (!municipio) return fail('O município selecionado não existe.')
+  const [existing] = await db.select({ id: user.id }).from(user).where(eq(user.email, d.email)).limit(1)
+  if (existing && existing.id !== userSession.id) return fail('Este e-mail já está associado a outro utilizador.')
+  if (d.municipioId !== null) {
+    const [municipio] = await db.select({ id: municipios.id }).from(municipios).where(eq(municipios.id, d.municipioId))
+    if (!municipio) return fail('O município selecionado não existe.')
+  }
   await db
     .update(user)
     .set({
+      email: d.email,
+      ...(d.email !== userSession.email ? { emailVerified: false } : {}),
       name: d.name,
       sobrenome: d.sobrenome,
       telefone: d.telefone || null,
+      telefone2: d.telefone2 || null,
+      rendimentoMensal: d.rendimentoMensal || null,
+      despesasMensais: d.despesasMensais || null,
       nif: d.nif || null,
       municipio_id: d.municipioId,
       updatedAt: new Date(),

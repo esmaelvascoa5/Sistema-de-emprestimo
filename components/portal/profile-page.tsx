@@ -9,7 +9,7 @@ import { StatusBadge } from '@/components/status-badge'
 import { ProfileForms } from '@/components/modules/profile-forms'
 import { OwnBankAccounts } from '@/components/portal/own-bank-accounts'
 import { OwnKycUpload } from '@/components/portal/own-kyc-upload'
-import { formatDate, initials } from '@/lib/format'
+import { formatDate } from '@/lib/format'
 
 export async function PortalProfilePage({
   user,
@@ -21,8 +21,9 @@ export async function PortalProfilePage({
   description: string
 }) {
   const [extra, accounts, banks, kyc, municipios, photo, requests] = await Promise.all([
-    firstRow<{ municipio: string | null; provincia: string | null; municipioId: number | null }>(sql`
-      select m.nome as municipio, p.nome as provincia, u.municipio_id as municipioId
+    firstRow<{ municipio: string | null; provincia: string | null; municipioId: number | null; telefone2: string | null; rendimentoMensal: string | null; despesasMensais: string | null }>(sql`
+      select m.nome as municipio, p.nome as provincia, u.municipio_id as municipioId,
+             u.telefone2, u.rendimento_mensal as rendimentoMensal, u.despesas_mensais as despesasMensais
       from \`user\` u
       left join municipios m on m.id = u.municipio_id
       left join provincias p on p.id = m.provincia_id
@@ -66,9 +67,8 @@ export async function PortalProfilePage({
       <PageHeader eyebrow="Conta" title={title} description={description} />
 
       <section className="mb-6 flex flex-wrap items-center gap-4 rounded-xl border border-border bg-card p-5">
-        <span className="flex size-14 items-center justify-center rounded-2xl border border-primary/40 bg-primary/10 font-display text-lg font-semibold text-primary">
-          {initials(user.name, user.sobrenome)}
-        </span>
+  
+        <ProfilePhoto image={photo[0]?.image ?? null} name={user.name + " " + user.sobrenome} />
         <div className="min-w-0 flex-1">
           <p className="font-display text-lg font-semibold">
             {user.name} {user.sobrenome}
@@ -85,7 +85,6 @@ export async function PortalProfilePage({
         </div>
       </section>
 
-      <ProfilePhoto image={photo[0]?.image ?? null} name={`${user.name} ${user.sobrenome}`} />
       <OwnBankAccounts accounts={accounts} banks={banks} requests={requests} />
       {kyc[0] && (
         <OwnKycUpload
@@ -104,6 +103,9 @@ export async function PortalProfilePage({
           sobrenome: user.sobrenome ?? '',
           email: user.email,
           telefone: user.telefone,
+          telefone2: extra?.telefone2 ?? null,
+          rendimentoMensal: extra?.rendimentoMensal ?? null,
+          despesasMensais: extra?.despesasMensais ?? null,
           nif: user.nif,
         }}
       />

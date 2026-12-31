@@ -17,15 +17,22 @@ export type ProfileData = {
   sobrenome: string
   email: string
   telefone: string | null
+  telefone2: string | null
+  rendimentoMensal: string | null
+  despesasMensais: string | null
   nif: string | null
 }
 
 export function ProfileForms({ profile, municipios }: { profile: ProfileData & { municipioId: number | null }; municipios: { id: number; nome: string; provincia: string }[] }) {
   const router = useRouter()
   const [form, setForm] = React.useState({
+    email: profile.email,
     name: profile.name,
     sobrenome: profile.sobrenome,
     telefone: profile.telefone ?? '',
+    telefone2: profile.telefone2 ?? '',
+    rendimentoMensal: profile.rendimentoMensal ?? '',
+    despesasMensais: profile.despesasMensais ?? '',
     nif: profile.nif ?? '',
     municipioId: profile.municipioId ? String(profile.municipioId) : '',
   })
@@ -38,12 +45,17 @@ export function ProfileForms({ profile, municipios }: { profile: ProfileData & {
     e.preventDefault()
     if (savingProfile) return
     setSavingProfile(true)
-    const res = await updateOwnProfile({ ...form, municipioId: Number(form.municipioId) })
-    setSavingProfile(false)
-    if (res.ok) {
-      toast.success(res.message ?? 'Perfil atualizado.')
-      router.refresh()
-    } else toast.error(res.error)
+    try {
+      const res = await updateOwnProfile({ ...form, municipioId: form.municipioId ? Number(form.municipioId) : null })
+      if (res.ok) {
+        toast.success(res.message ?? 'Perfil atualizado.')
+        router.refresh()
+      } else toast.error(res.error)
+    } catch {
+      toast.error('Não foi possível guardar o perfil. Tente novamente.')
+    } finally {
+      setSavingProfile(false)
+    }
   }
 
   async function savePassword(e: React.FormEvent) {
@@ -66,7 +78,7 @@ export function ProfileForms({ profile, municipios }: { profile: ProfileData & {
         <div className="mt-4 grid grid-cols-1 gap-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="pf-municipio">Município</Label>
-            <SelectNative id="pf-municipio" required value={form.municipioId} onChange={(e) => setForm((f) => ({ ...f, municipioId: e.target.value }))}>
+            <SelectNative id="pf-municipio" value={form.municipioId} onChange={(e) => setForm((f) => ({ ...f, municipioId: e.target.value }))}>
               <option value="">Selecione o município</option>
               {municipios.map((m) => <option key={m.id} value={m.id}>{m.nome} · {m.provincia}</option>)}
             </SelectNative>
@@ -92,10 +104,23 @@ export function ProfileForms({ profile, municipios }: { profile: ProfileData & {
               <p className="text-xs text-muted-foreground">14 caracteres: 9 dígitos, 2 letras e 3 dígitos.</p>
             </div>
           </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="pf-tel2">Telefone alternativo</Label>
+              <Input id="pf-tel2" value={form.telefone2} onChange={(e) => setForm((f) => ({ ...f, telefone2: e.target.value }))} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="pf-rendimento">Rendimento mensal (Kz)</Label>
+              <Input id="pf-rendimento" type="number" min="0" step="0.01" value={form.rendimentoMensal} onChange={(e) => setForm((f) => ({ ...f, rendimentoMensal: e.target.value }))} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="pf-despesas">Despesas mensais essenciais (Kz)</Label>
+              <Input id="pf-despesas" type="number" min="0" step="0.01" value={form.despesasMensais} onChange={(e) => setForm((f) => ({ ...f, despesasMensais: e.target.value }))} />
+            </div>
+          </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="pf-email">E-mail de acesso</Label>
-            <Input id="pf-email" value={profile.email} disabled readOnly className="h-9 bg-muted" />
-            <p className="text-xs text-muted-foreground">O e-mail de acesso não pode ser alterado nesta consola.</p>
+            <Label htmlFor="pf-email">E-mail</Label>
+            <Input id="pf-email" type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} required className="h-9 bg-background" />
           </div>
           <div className="flex justify-end">
             <Button type="submit" disabled={savingProfile}>

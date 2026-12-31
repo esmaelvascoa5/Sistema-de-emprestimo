@@ -46,11 +46,12 @@ export function ProfilePhoto({ image, name }: { image: string | null; name: stri
       if (result.ok) { sweetAlert.success(result.message); router.refresh() } else sweetAlert.error(result.error)
     } catch { sweetAlert.error('Não foi possível remover a fotografia.') } finally { setPending(false) }
   }
-  return <section className="mb-6 flex flex-wrap items-center gap-4 rounded-xl border bg-card p-5">
-    {image?.startsWith('data:image/jpeg;base64,') ? <img src={image} alt={`Fotografia de ${name}`} className="size-20 rounded-full object-cover" /> : <div className="flex size-20 items-center justify-center rounded-full bg-muted text-xl font-semibold">{name.slice(0, 1).toUpperCase()}</div>}
-    <div><h2 className="font-semibold">Fotografia de perfil</h2><p className="mb-2 text-xs text-muted-foreground">Escolha uma imagem do dispositivo.</p>
-      <div className="flex flex-wrap gap-2"><Button size="sm" disabled={pending} onClick={() => input.current?.click()}>Alterar fotografia</Button>{image && <Button size="sm" variant="outline" disabled={pending} onClick={() => void remove()}>Remover</Button>}</div>
-      <input ref={input} type="file" accept="image/*" className="hidden" onChange={(e) => void change(e.target.files?.[0])} />
+  return <div className="flex shrink-0 flex-col items-center gap-2">
+    {image?.startsWith('data:image/jpeg;base64,') ? <img src={image} alt={`Fotografia de ${name}`} className="size-20 rounded-2xl object-cover" /> : <div className="flex size-20 items-center justify-center rounded-2xl border border-primary/40 bg-primary/10 font-display text-2xl font-semibold text-primary">{name.trim().charAt(0).toUpperCase()}</div>}
+    <div className="flex flex-wrap justify-center gap-1">
+      <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => input.current?.click()}>Alterar foto</Button>
+      {image && <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void remove()}>Remover</Button>}
     </div>
-  </section>
+    <input ref={input} type="file" accept="image/*" className="hidden" onChange={(e) => void change(e.target.files?.[0])} />
+  </div>
 }

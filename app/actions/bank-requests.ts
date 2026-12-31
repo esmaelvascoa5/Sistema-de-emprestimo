@@ -7,6 +7,7 @@ import { banco, contaBancaria, documento, pedidoContaBancaria, user } from '@/li
 import { requireAdmin, requireUser } from '@/lib/session'
 import { fail, firstIssue, notify, notifyAdmins, ok } from '@/lib/action-utils'
 import { ibanFromAngolanNba } from '@/lib/angolan-iban'
+import { bankCode, generateSimulatedAccount, validSimulatedNba } from '@/lib/simulated-bank-account'
 
 export async function requestBankAccount(input: { bancoId: number }) {
   const me = await requireUser()
@@ -31,13 +32,21 @@ export async function lookupBankRequestHolder(input: { pedidoId: number; bi: str
   await requireAdmin()
   const parsed = completeSchema.pick({ pedidoId: true, bi: true }).safeParse(input)
   if (!parsed.success) return { ok: false as const, error: firstIssue(parsed.error) }
-  const [row] = await db.select({ name: user.name, sobrenome: user.sobrenome, email: user.email, telefone: user.telefone, banco: banco.nome })
+  const [row] = await db.select({ name: user.name, sobrenome: user.sobrenome, email: user.email, telefone: user.telefone, banco: banco.nome, sigla: banco.sigla })
     .from(pedidoContaBancaria).innerJoin(user, eq(user.id, pedidoContaBancaria.usuarioId))
     .innerJoin(documento, and(eq(documento.usuarioId, user.id), eq(documento.numeroDocumento, parsed.data.bi), eq(documento.tipoDocumento, 'BILHETE_IDENTIDADE')))
     .innerJoin(banco, eq(banco.id, pedidoContaBancaria.bancoId))
     .where(and(eq(pedidoContaBancaria.id, parsed.data.pedidoId), eq(pedidoContaBancaria.estado, 'PENDENTE'))).limit(1)
   if (!row) return { ok: false as const, error: 'O BI não corresponde ao titular deste pedido.' }
   return { ok: true as const, holder: row }
+}
+
+export async function prepareSimulatedBankAccount(input: { pedidoId: number; bi: string }) {
+  const result = await lookupBankRequestHolder(input)
+  if (!result.ok) return result
+  const code = bankCode(result.holder.banco, result.holder.sigla)
+  if (!code) return { ok: false as const, error: 'Este banco ainda não tem código definido para simulação.' }
+  return { ok: true as const, holder: result.holder, ...generateSimulatedAccount(code) }
 }
 
 export async function completeBankRequest(input: z.infer<typeof completeSchema>) {
@@ -49,15 +58,17 @@ export async function completeBankRequest(input: z.infer<typeof completeSchema>)
   if (!calculatedIban || calculatedIban !== d.iban) return fail('O IBAN deve corresponder ao NBA de 21 dígitos emitido pelo banco.')
   const holder = await lookupBankRequestHolder({ pedidoId: d.pedidoId, bi: d.bi })
   if (!holder.ok) return fail(holder.error)
+  const code = bankCode(holder.holder.banco, holder.holder.sigla)
+  if (!code || !validSimulatedNba(d.numeroConta, code)) return fail('O NBA simulado não corresponde ao banco ou aos dígitos de controlo.')
   try {
     await db.transaction(async (tx) => {
       const [request] = await tx.select().from(pedidoContaBancaria).where(eq(pedidoContaBancaria.id, d.pedidoId)).for('update')
       if (!request || request.estado !== 'PENDENTE') throw new Error('Pedido já processado.')
       const [duplicate] = await tx.select({ id: contaBancaria.id }).from(contaBancaria).where(eq(contaBancaria.iban, d.iban))
       if (duplicate) throw new Error('Este IBAN já está registado.')
-      const [account] = await tx.insert(contaBancaria).values({ usuarioId: request.usuarioId, bancoId: request.bancoId, numeroConta: d.numeroConta, iban: d.iban, express: d.express || null, tipo: 'CORRENTE', status: 'ATIVA' }).$returningId()
+      const [account] = await tx.insert(contaBancaria).values({ usuarioId: request.usuarioId, bancoId: request.bancoId, numeroConta: d.numeroConta, iban: d.iban, express: d.express || null, tipo: 'SIMULADA', status: 'SIMULADA' }).$returningId()
       await tx.update(pedidoContaBancaria).set({ estado: 'CONCLUIDO', contaId: account.id }).where(eq(pedidoContaBancaria.id, request.id))
-      await notify(tx, request.usuarioId, 'Conta bancária criada', `Banco ${holder.holder.banco}. Conta ${d.numeroConta}. IBAN ${d.iban}${d.express ? `. Express ${d.express}` : ''}. Os dados estão disponíveis no seu perfil.`)
+      await notify(tx, request.usuarioId, 'Conta simulada criada', `Banco ${holder.holder.banco}. NBA simulado ${d.numeroConta}. IBAN simulado ${d.iban}. Os dados estão disponíveis no seu perfil.`)
     })
   } catch (error) { return fail(error instanceof Error ? error.message : 'Não foi possível concluir o pedido.') }
   return ok('Conta registada e titular notificado.')
