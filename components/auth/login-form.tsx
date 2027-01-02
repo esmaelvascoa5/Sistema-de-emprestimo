@@ -4,34 +4,11 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ArrowRightIcon, EyeIcon, EyeOffIcon, Loader2Icon } from 'lucide-react'
 import { authClient, signIn } from '@/lib/auth-client'
+import { PENDING_ACCOUNT_MESSAGE, oauthErrorMessage } from '@/lib/oauth-errors'
 import { publishTabToken, readTabToken } from '@/components/auth/tab-session'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-
-const PENDING_ACCOUNT_MESSAGE =
-  'A conta aguarda aprovacao KYC/admin ou esta bloqueada. Contacte a administracao.'
-
-function oauthErrorMessage(code: string) {
-  switch (code) {
-    case 'access_denied':
-      return 'Início de sessão com o Google cancelado.'
-    case 'signup_disabled':
-      return 'Não existe nenhuma conta com este e-mail do Google. Contacte a administração para criar a conta.'
-    case 'account_not_linked':
-    case 'unable_to_link_account':
-    case 'email_does_not_match':
-      return 'Não foi possível associar esta conta Google a nenhuma conta existente. Confirme se usa o mesmo e-mail da conta.'
-    case 'email_not_verified':
-    case 'email_not_found':
-      return 'A conta Google não devolveu um e-mail verificado válido.'
-    case 'unable_to_create_session':
-    case 'failed_to_create_session':
-      return PENDING_ACCOUNT_MESSAGE
-    default:
-      return 'Não foi possível concluir o início de sessão com o Google. Tente novamente.'
-  }
-}
 
 function GoogleGlyph() {
   return (
@@ -60,7 +37,17 @@ export function LoginForm({ googleEnabled = false }: { googleEnabled?: boolean }
     setRegistrationNotice(params.get('registo') === 'pendente')
     setKycNotice(params.get('kyc') === 'pendente')
     const oauthError = params.get('error')
-    if (oauthError) setError(oauthErrorMessage(oauthError))
+    if (oauthError) {
+      setError(oauthErrorMessage(oauthError))
+      params.delete('error')
+      params.delete('error_description')
+      const query = params.toString()
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
+      )
+    }
   }, [])
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
