@@ -531,11 +531,11 @@ function CreateUserDialog({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="u-tel">Telefone</Label>
-              <Input id="u-tel" value={form.telefone} onChange={(e) => set('telefone', e.target.value)} placeholder="+244 9xx xxx xxx" className="h-9 bg-background" />
+              <Input id="u-tel" type="tel" required minLength={9} maxLength={26} value={form.telefone} onChange={(e) => set('telefone', e.target.value)} placeholder="+244 9xx xxx xxx" className="h-9 bg-background" />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="u-nif">NIF</Label>
-              <Input id="u-nif" value={form.nif} onChange={(e) => set('nif', e.target.value)} placeholder="Ex.: 007410994LA046" className="h-9 bg-background" />
+              <Input id="u-nif" required maxLength={14} pattern="[0-9]{9}[A-Za-z]{2}[0-9]{3}" title="Introduza 9 dígitos, 2 letras e 3 dígitos." value={form.nif} onChange={(e) => set('nif', e.target.value)} placeholder="Ex.: 007410994LA046" className="h-9 bg-background" />
             </div>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

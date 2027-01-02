@@ -18,20 +18,14 @@ import { requireAdmin } from '@/lib/session'
 import { ok, fail, firstIssue, notify } from '@/lib/action-utils'
 import { USER_STATUS, USER_TIPOS } from '@/lib/status'
 import type { ActionResult } from '@/components/action-button'
+import { registrationPhone, registrationNif } from '@/lib/registration-contact'
 
 const createUserSchema = z.object({
   name: z.string().trim().min(2, 'Indique o nome próprio.').max(60),
   sobrenome: z.string().trim().min(2, 'Indique o sobrenome.').max(90),
   email: z.string().trim().toLowerCase().pipe(z.email('E-mail inválido.')),
-  telefone: z.string().trim().max(30).optional().default(''),
-  nif: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^\d{9}[A-Z]{2}\d{3}$/, 'O NIF deve ter 14 caracteres: 9 dígitos, 2 letras e 3 dígitos (ex.: 007410994LA046).')
-    .or(z.literal(''))
-    .optional()
-    .default(''),
+  telefone: registrationPhone,
+  nif: registrationNif,
   tipo: z.enum(USER_TIPOS as [string, ...string[]]),
   municipio_id: z.coerce.number().int().positive('Selecione o município.'),
   password: z.string().min(8, 'A palavra-passe deve ter pelo menos 8 caracteres.').max(72),

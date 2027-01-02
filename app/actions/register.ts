@@ -9,6 +9,7 @@ import { encryptKycImage } from '@/lib/kyc-crypto'
 import { account, comprovativoRendimento, documento, municipios, user } from '@/lib/db/schema'
 import { documentNumberPattern, incomeFileSchema } from '@/lib/income-document'
 import { hasRegistrationDocuments } from '@/lib/registration-documents'
+import { registrationPhone, registrationNif } from '@/lib/registration-contact'
 import { ok, fail, firstIssue, notify, notifyAdmins } from '@/lib/action-utils'
 import type { ActionResult } from '@/components/action-button'
 
@@ -18,21 +19,14 @@ const schema = z
     name: z.string().trim().min(2, 'Indique o nome próprio.').max(60, 'Nome demasiado longo.'),
     sobrenome: z.string().trim().min(2, 'Indique o sobrenome.').max(90, 'Sobrenome demasiado longo.'),
     email: z.string().trim().toLowerCase().pipe(z.email('E-mail inválido.')),
-    telefone: z.string().trim().regex(/^\+?[\d ()-]{9,25}$/, 'Telefone inválido.').or(z.literal('')).optional().default(''),
-    nif: z
-      .string()
-      .trim()
-      .toUpperCase()
-      .regex(/^\d{9}[A-Z]{2}\d{3}$/, 'O NIF deve ter 14 caracteres: 9 dígitos, 2 letras e 3 dígitos (ex.: 007410994LA046).')
-      .or(z.literal(''))
-      .optional()
-      .default(''),
-    rendimentoMensal: z.coerce.number().finite().nonnegative().max(1_000_000_000).optional(),
+    telefone: registrationPhone,
+    nif: registrationNif,
+    rendimentoMensal: z.number().finite().nonnegative().max(1_000_000_000).optional(),
     comprovativoTipo: z.enum(['DECLARACAO_TRABALHO', 'COMPROVATIVO_RENDIMENTOS']).optional(),
     comprovativoNumero: z.string().trim().toUpperCase().optional(),
     comprovativoArquivo: incomeFileSchema.optional(),
     municipio_id: z.coerce.number().int().positive('Selecione o município.'),
-    documento_tipo: z.enum(['BILHETE_IDENTIDADE', 'PASSAPORTE', 'COMPROVATIVO_RENDIMENTOS'], {
+    documento_tipo: z.enum(['BILHETE_IDENTIDADE', 'PASSAPORTE'], {
       error: 'Escolha o tipo de documento.',
     }),
     documento_numero: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{3,60}$/, 'Número do documento inválido.'),

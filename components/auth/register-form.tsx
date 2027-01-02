@@ -11,6 +11,7 @@ import { SelectNative } from '@/components/select-native'
 import { documentNumberPattern, normalizeDocumentNumber } from '@/lib/income-document'
 import { MunicipalityPicker } from '@/components/forms/municipality-picker'
 import { hasRegistrationDocuments } from '@/lib/registration-documents'
+import { registrationPhone, registrationNif } from '@/lib/registration-contact'
 
 type Municipio = { id: number; nome: string; provincia: string }
 
@@ -60,6 +61,16 @@ export function RegisterForm({ municipios }: { municipios: Municipio[] }) {
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (pending) return
+    const phone = registrationPhone.safeParse(form.telefone)
+    const nif = registrationNif.safeParse(form.nif)
+    if (!phone.success || !nif.success) {
+      setError(!phone.success ? phone.error.issues[0].message : !nif.success ? nif.error.issues[0].message : 'Verifique os dados.')
+      return
+    }
+    if (form.name.trim().length < 2 || form.sobrenome.trim().length < 2) {
+      setError('Indique o nome e o sobrenome com pelo menos 2 caracteres cada.')
+      return
+    }
     if (!hasRegistrationDocuments({ tipo: form.documento_tipo, frente: documentoFrente, verso: documentoVerso, comprovativo, exigirComprovativo: form.tipo === 'DEVEDOR' })) {
       setError(form.tipo === 'DEVEDOR'
         ? 'Anexe a identificação e o comprovativo de trabalho ou rendimento.'
@@ -193,6 +204,8 @@ export function RegisterForm({ municipios }: { municipios: Municipio[] }) {
               onChange={(e) => set('name', e.target.value)}
               autoComplete="given-name"
               required
+              minLength={2}
+              maxLength={60}
               className="h-9 bg-background"
             />
           </div>
@@ -204,6 +217,8 @@ export function RegisterForm({ municipios }: { municipios: Municipio[] }) {
               onChange={(e) => set('sobrenome', e.target.value)}
               autoComplete="family-name"
               required
+              minLength={2}
+              maxLength={90}
               className="h-9 bg-background"
             />
           </div>
@@ -237,6 +252,10 @@ export function RegisterForm({ municipios }: { municipios: Municipio[] }) {
             <Label htmlFor="reg-tel">Telefone</Label>
             <Input
               id="reg-tel"
+              type="tel"
+              required
+              minLength={9}
+              maxLength={26}
               value={form.telefone}
               onChange={(e) => set('telefone', e.target.value)}
               placeholder="+244 9xx xxx xxx"
@@ -248,6 +267,7 @@ export function RegisterForm({ municipios }: { municipios: Municipio[] }) {
             <Label htmlFor="reg-nif">NIF</Label>
             <Input
               id="reg-nif"
+              required
               value={form.nif}
               onChange={(e) => set('nif', e.target.value)}
               placeholder="Ex.: 007410994LA046"
