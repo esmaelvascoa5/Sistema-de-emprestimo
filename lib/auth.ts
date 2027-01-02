@@ -60,6 +60,11 @@ export const auth = betterAuth({
         : process.env.NODE_ENV === 'development'
           ? 'http://localhost:3000'
           : process.env.V0_RUNTIME_URL),
+  onAPIError: {
+    // Failed OAuth callbacks (expired/foreign state, consent denied) land on the
+    // login form, which turns the ?error= code into a Portuguese message.
+    errorURL: '/entrar',
+  },
   emailAndPassword: {
     enabled: true,
     // Public self-registration is closed: only the admin panel creates accounts.
