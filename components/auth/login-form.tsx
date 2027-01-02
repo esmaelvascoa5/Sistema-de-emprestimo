@@ -181,27 +181,6 @@ export function LoginForm({ googleEnabled = false }: { googleEnabled?: boolean }
           </div>
         ) : (
           <>
-            {googleEnabled && (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  className="h-10 w-full gap-2 text-sm"
-                  onClick={() => void handleGoogle()}
-                  disabled={pending}
-                >
-                  <GoogleGlyph />
-                  Entrar com o Google
-                </Button>
-                <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                  <span className="h-px flex-1 bg-border" />
-                  ou com e-mail
-                  <span className="h-px flex-1 bg-border" />
-                </div>
-              </>
-            )}
-
             <div className="flex flex-col gap-2">
               <Label htmlFor="email">E-mail</Label>
               <Input
@@ -257,6 +236,18 @@ export function LoginForm({ googleEnabled = false }: { googleEnabled?: boolean }
           {pending ? 'A autenticar…' : 'Iniciar sessão'}
           {!pending && <ArrowRightIcon className="size-4" />}
         </Button>}
+        {!needsTwoFactor && googleEnabled && <>
+          <div className="flex items-center gap-3 text-xs text-muted-foreground">
+            <span className="h-px flex-1 bg-border" />
+            ou
+            <span className="h-px flex-1 bg-border" />
+          </div>
+          <Button type="button" variant="outline" size="lg" className="h-10 w-full gap-2 text-sm"
+            onClick={() => void handleGoogle()} disabled={pending}>
+            <GoogleGlyph />
+            Entrar com o Google
+          </Button>
+        </>}
       </form>
 
       <p className="mt-6 text-sm text-muted-foreground">
