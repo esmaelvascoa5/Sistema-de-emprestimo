@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SelectNative } from '@/components/select-native'
 import { documentNumberPattern, normalizeDocumentNumber } from '@/lib/income-document'
+import { MunicipalityPicker } from '@/components/forms/municipality-picker'
+import { hasRegistrationDocuments } from '@/lib/registration-documents'
 
 type Municipio = { id: number; nome: string; provincia: string }
 
@@ -58,21 +60,24 @@ export function RegisterForm({ municipios }: { municipios: Municipio[] }) {
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (pending) return
-    if (!documentoFrente || (form.documento_tipo === 'BILHETE_IDENTIDADE' && !documentoVerso) || (form.tipo === 'DEVEDOR' && !comprovativo)) {
-      setError('Anexe o documento de identificação e o comprovativo de trabalho ou rendimento.')
+    if (!hasRegistrationDocuments({ tipo: form.documento_tipo, frente: documentoFrente, verso: documentoVerso, comprovativo, exigirComprovativo: form.tipo === 'DEVEDOR' })) {
+      setError(form.tipo === 'DEVEDOR'
+        ? 'Anexe a identificação e o comprovativo de trabalho ou rendimento.'
+        : 'Anexe a identificação, incluindo o verso do BI.')
       return
     }
     if (form.documento_tipo === 'BILHETE_IDENTIDADE' && !documentNumberPattern.test(form.documento_numero)) {
       setError('O número do BI deve ter 9 dígitos, 2 letras e 3 dígitos.')
       return
     }
-    if (form.tipo === 'DEVEDOR' && !documentNumberPattern.test(form.comprovativoNumero)) {
+    if ((form.tipo === 'DEVEDOR' || comprovativo || form.comprovativoNumero) &&
+      (!comprovativo || !documentNumberPattern.test(form.comprovativoNumero))) {
       setError('Indique o número do comprovativo no formato de 9 dígitos, 2 letras e 3 dígitos.')
       return
     }
     const images = [documentoFrente, documentoVerso].filter((file): file is File => Boolean(file))
     if (images.some((file) => file.size < 1 || file.size > 5_000_000 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) ||
-      (form.tipo === 'DEVEDOR' && (!comprovativo || comprovativo.size < 1 || comprovativo.size > 5_000_000 ||
+      (comprovativo && (comprovativo.size < 1 || comprovativo.size > 5_000_000 ||
       !['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(comprovativo.type)))) {
       setError('Use imagens JPEG, PNG ou WebP, ou PDF para o comprovativo, até 5 MB por ficheiro.')
       return
@@ -92,9 +97,9 @@ export function RegisterForm({ municipios }: { municipios: Municipio[] }) {
         telefone: form.telefone,
         nif: form.nif,
         rendimentoMensal: form.tipo === 'DEVEDOR' && form.rendimentoMensal ? Number(form.rendimentoMensal) : undefined,
-        comprovativoTipo: form.tipo === 'DEVEDOR' ? form.comprovativoTipo : undefined,
-        comprovativoNumero: form.tipo === 'DEVEDOR' ? form.comprovativoNumero : undefined,
-        comprovativoArquivo: form.tipo === 'DEVEDOR' ? comprovativo ?? undefined : undefined,
+        comprovativoTipo: comprovativo ? form.comprovativoTipo : undefined,
+        comprovativoNumero: comprovativo ? form.comprovativoNumero : undefined,
+        comprovativoArquivo: comprovativo ?? undefined,
         municipio_id: Number(form.municipio_id),
         documento_tipo: form.documento_tipo,
         documento_numero: form.documento_numero,
@@ -117,16 +122,6 @@ export function RegisterForm({ municipios }: { municipios: Municipio[] }) {
     }
   }
 
-  const provincias = React.useMemo(() => {
-    const map = new Map<string, Municipio[]>()
-    for (const m of municipios) {
-      const list = map.get(m.provincia) ?? []
-      list.push(m)
-      map.set(m.provincia, list)
-    }
-    return [...map.entries()]
-  }, [municipios])
-
   return (
     <section className="rounded-2xl border border-border bg-card p-6 sm:p-8">
       <p className="font-mono text-[11px] tracking-widest text-primary uppercase">Nova conta</p>
@@ -136,7 +131,7 @@ export function RegisterForm({ municipios }: { municipios: Municipio[] }) {
         financiamento. Cada perfil tem um painel próprio.
       </p>
 
-      <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-5" noValidate>
+      <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-5">
         <fieldset>
           <legend className="mb-2 text-sm font-medium">Tipo de conta</legend>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -157,6 +152,12 @@ export function RegisterForm({ municipios }: { municipios: Municipio[] }) {
                     checked={active}
                     onChange={() => {
                       set('tipo', opt.value)
+                      if (opt.value === 'DEVEDOR' && form.documento_tipo !== 'BILHETE_IDENTIDADE') {
+                        set('documento_tipo', 'BILHETE_IDENTIDADE')
+                        set('documento_numero', '')
+                        setDocumentoFrente(null)
+                        setDocumentoVerso(null)
+                      }
                       if (opt.value === 'CREDOR') {
                         set('rendimentoMensal', '')
                         set('comprovativoNumero', '')
@@ -211,7 +212,7 @@ export function RegisterForm({ municipios }: { municipios: Municipio[] }) {
         {form.tipo === 'DEVEDOR' && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="reg-income">Rendimento mensal líquido (Kz){form.tipo === 'DEVEDOR' ? ' *' : ''}</Label>
-            <Input id="reg-income" type="number" min={0} step={100} value={form.rendimentoMensal} onChange={(e) => set('rendimentoMensal', e.target.value)} required={form.tipo === 'DEVEDOR'} className="h-9 bg-background" />
+            <Input id="reg-income" type="number" min={0} max={1000000000} step="0.01" value={form.rendimentoMensal} onChange={(e) => set('rendimentoMensal', e.target.value)} required={form.tipo === 'DEVEDOR'} className="h-9 bg-background" />
           </div>
 
         </div>}
@@ -252,69 +253,54 @@ export function RegisterForm({ municipios }: { municipios: Municipio[] }) {
               placeholder="Ex.: 007410994LA046"
               inputMode="text"
               maxLength={14}
+              pattern="[0-9]{9}[A-Za-z]{2}[0-9]{3}"
+              title="Introduza 9 dígitos, 2 letras e 3 dígitos."
               className="h-9 bg-background"
             />
           </div>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="reg-mun">Município</Label>
-          <SelectNative
-            id="reg-mun"
-            value={form.municipio_id}
-            onChange={(e) => set('municipio_id', e.target.value)}
-            required
-          >
-            <option value="">Selecionar…</option>
-            {provincias.map(([provincia, list]) => (
-              <optgroup key={provincia} label={provincia}>
-                {list.map((m) => (
-                  <option key={m.id} value={String(m.id)}>
-                    {m.nome}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </SelectNative>
-        </div>
+        <MunicipalityPicker municipios={municipios} value={form.municipio_id} onChange={value => set('municipio_id', value)} />
 
         <fieldset className="grid gap-4 rounded-xl border border-border bg-muted/30 p-4">
           <legend className="px-1 text-sm font-semibold">Identificação</legend>
           <p className="text-xs text-muted-foreground">Indique os dados do documento e anexe as imagens legíveis.</p>
           <div className="grid gap-1.5">
             <Label htmlFor="reg-doc-tipo">Tipo de identificação</Label>
-            <SelectNative id="reg-doc-tipo" value={form.documento_tipo} onChange={(e) => {
+            <SelectNative id="reg-doc-tipo" value={form.tipo === 'DEVEDOR' ? 'BILHETE_IDENTIDADE' : form.documento_tipo} onChange={(e) => {
               set('documento_tipo', e.target.value as typeof form.documento_tipo)
               set('documento_numero', '')
               setDocumentoFrente(null)
               setDocumentoVerso(null)
             }}>
               <option value="BILHETE_IDENTIDADE">Bilhete de identidade</option>
-              <option value="PASSAPORTE">Passaporte</option>
+              {form.tipo === 'CREDOR' && <option value="PASSAPORTE">Passaporte</option>}
             </SelectNative>
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="reg-doc-num">Número de identificação</Label>
             <Input id="reg-doc-num" value={form.documento_numero} onChange={(e) => set('documento_numero', form.documento_tipo === 'BILHETE_IDENTIDADE' ? normalizeDocumentNumber(e.target.value) : e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+              pattern={form.documento_tipo === 'BILHETE_IDENTIDADE' ? '[0-9]{9}[A-Z]{2}[0-9]{3}' : '[A-Z0-9]{3,60}'}
+              title={form.documento_tipo === 'BILHETE_IDENTIDADE' ? 'Introduza 9 dígitos, 2 letras e 3 dígitos.' : 'Introduza pelo menos 3 caracteres alfanuméricos.'}
               maxLength={form.documento_tipo === 'BILHETE_IDENTIDADE' ? 14 : 60} required />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor="reg-doc-front">{form.documento_tipo === 'BILHETE_IDENTIDADE' ? 'Frente do BI' : 'Página do passaporte'}</Label>
-              <Input key={form.documento_tipo} id="reg-doc-front" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setDocumentoFrente(e.target.files?.[0] ?? null)} />
+              <Input key={form.documento_tipo} id="reg-doc-front" type="file" required accept="image/jpeg,image/png,image/webp" onChange={(e) => setDocumentoFrente(e.target.files?.[0] ?? null)} />
               {documentoFrente && <p className="text-xs text-muted-foreground">{documentoFrente.name}</p>}
             </div>
             {form.documento_tipo === 'BILHETE_IDENTIDADE' && <div className="grid gap-1.5">
               <Label htmlFor="reg-doc-back">Verso do BI</Label>
-              <Input id="reg-doc-back" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setDocumentoVerso(e.target.files?.[0] ?? null)} />
+              <Input id="reg-doc-back" type="file" required accept="image/jpeg,image/png,image/webp" onChange={(e) => setDocumentoVerso(e.target.files?.[0] ?? null)} />
               {documentoVerso && <p className="text-xs text-muted-foreground">{documentoVerso.name}</p>}
             </div>}
           </div>
           <p className="text-xs text-muted-foreground">Imagens JPEG, PNG ou WebP até 5 MB.</p>
         </fieldset>
-        {form.tipo === 'DEVEDOR' && <fieldset className="grid gap-4 rounded-xl border border-border bg-muted/30 p-4">
-          <legend className="px-1 text-sm font-semibold">Comprovativo de capacidade financeira</legend>
-          <p className="text-xs text-muted-foreground">Selecione o comprovativo de trabalho ou de rendimento.</p>
+        <fieldset className="grid gap-4 rounded-xl border border-border bg-muted/30 p-4">
+          <legend className="px-1 text-sm font-semibold">Comprovativo de capacidade financeira {form.tipo === 'CREDOR' ? '(opcional)' : '(obrigatório)'}</legend>
+          <p className="text-xs text-muted-foreground">{form.tipo === 'CREDOR' ? 'Pode anexar um comprovativo de trabalho ou rendimento se desejar.' : 'Selecione o comprovativo de trabalho ou de rendimento.'}</p>
           <div className="grid gap-1.5">
             <Label htmlFor="reg-proof-type">Tipo de comprovativo</Label>
             <SelectNative id="reg-proof-type" value={form.comprovativoTipo} onChange={(e) => {
@@ -328,16 +314,16 @@ export function RegisterForm({ municipios }: { municipios: Municipio[] }) {
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="reg-proof-number">Número do comprovativo</Label>
-            <Input id="reg-proof-number" value={form.comprovativoNumero} onChange={(e) => set('comprovativoNumero', normalizeDocumentNumber(e.target.value))} placeholder="007410994LA046" maxLength={14} required />
+            <Input id="reg-proof-number" value={form.comprovativoNumero} onChange={(e) => set('comprovativoNumero', normalizeDocumentNumber(e.target.value))} placeholder="007410994LA046" pattern="[0-9]{9}[A-Z]{2}[0-9]{3}" title="Introduza 9 dígitos, 2 letras e 3 dígitos." maxLength={14} required={form.tipo === 'DEVEDOR' || Boolean(comprovativo)} />
             <p className="text-xs text-muted-foreground">9 dígitos, 2 letras e 3 dígitos.</p>
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="reg-proof-file">Anexar comprovativo</Label>
-            <Input key={form.comprovativoTipo} id="reg-proof-file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setComprovativo(e.target.files?.[0] ?? null)} />
+            <Input key={form.tipo + ':' + form.comprovativoTipo} id="reg-proof-file" type="file" required={form.tipo === 'DEVEDOR' || Boolean(form.comprovativoNumero)} accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setComprovativo(e.target.files?.[0] ?? null)} />
             {comprovativo && <p className="text-xs text-muted-foreground">{comprovativo.name}</p>}
             <p className="text-xs text-muted-foreground">Imagem ou PDF até 5 MB.</p>
           </div>
-        </fieldset>}
+        </fieldset>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">

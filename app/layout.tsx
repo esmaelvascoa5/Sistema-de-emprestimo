@@ -3,6 +3,7 @@ import './globals.css'
 import { TabSession } from '@/components/auth/tab-session'
 import { ThemeProvider } from '@/components/theme-provider'
 import { SweetAlertHost } from '@/components/sweet-alert'
+import { FieldFeedback } from '@/components/forms/field-feedback'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ensureSchema } from '@/lib/db/ensure'
 import { getSession } from '@/lib/session'
@@ -40,6 +41,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <ThemeProvider>
           <TooltipProvider>
             {children}
+            <FieldFeedback />
             <SweetAlertHost />
           </TooltipProvider>
         </ThemeProvider>

@@ -15,7 +15,21 @@ export function fail(error: string): ActionResult {
 }
 
 export function firstIssue(error: z.ZodError): string {
-  return error.issues[0]?.message ?? 'Dados inválidos.'
+  const issue = error.issues[0]
+  if (!issue) return 'Dados inválidos.'
+  const labels: Record<string, string> = {
+    valorSolicitado: 'Montante', valorOferecido: 'Valor oferecido', quantidadeParcelas: 'Prestações',
+    dataLimite: 'Prazo para propostas', dataPrimeiraPrestacao: 'Primeira prestação',
+    finalidade: 'Finalidade', descricao: 'Descrição', motivo: 'Motivo', resposta: 'Resposta',
+    taxaJuros: 'Taxa de juros', dataSolicitada: 'Data solicitada',
+  }
+  const field = labels[String(issue.path[0] ?? '')]
+  let message = issue.message
+  if (/^Invalid input: expected /.test(message)) message = 'Introduza um valor válido.'
+  else if (/^Invalid (email|format|string)/i.test(message)) message = 'Respeite o formato indicado.'
+  else if (/^Too small:/i.test(message)) message = 'O valor é inferior ao mínimo permitido.'
+  else if (/^Too big:/i.test(message)) message = 'O valor excede o máximo permitido.'
+  return field ? field + ' — ' + message : message
 }
 
 export async function notify(

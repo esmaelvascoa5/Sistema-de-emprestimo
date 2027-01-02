@@ -205,6 +205,7 @@ function NewRequestDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
               onChange={(e) => set('finalidade', e.target.value)}
               placeholder="Ex.: Compra de mercadoria para revenda"
               required
+              minLength={3}
               maxLength={120}
               className="h-9 bg-background"
             />
@@ -226,7 +227,8 @@ function NewRequestDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
                 type="number"
                 inputMode="numeric"
                 min={1000}
-                step={100}
+                max={1000000000}
+                step="0.01"
                 value={form.valorSolicitado}
                 onChange={(e) => set('valorSolicitado', e.target.value)}
                 placeholder="500000"

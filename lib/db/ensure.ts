@@ -313,6 +313,20 @@ async function initializeSchema() {
       const definition = column === 'extensao_semanal_acordada' ? 'boolean not null default false' : `decimal(${column === 'taxa_diaria_extensao' ? '7,3' : '15,2'}) not null default 0`
       await connection.query(`alter table \`${table}\` add column \`${column}\` ${definition}`)
     }
+    for (const [column, definition] of [
+      ['valor_proposto', 'decimal(15,2) null'],
+      ['saldo_base', 'decimal(15,2) null'],
+      ['data_proposta', 'date null'],
+      ['proponente', 'varchar(40) null'],
+      ['historico_negociacao', 'text null'],
+    ]) {
+      const [columns] = await connection.query(
+        'select 1 from information_schema.columns where table_schema = database() and table_name = ? and column_name = ? limit 1',
+        ['pedido_extensao_pagamento', column],
+      )
+      if (Array.isArray(columns) && columns.length) continue
+      await connection.query(`alter table pedido_extensao_pagamento add column \`${column}\` ${definition}`)
+    }
     await connection.query(`create table if not exists pedido_reestruturacao (
       id int not null auto_increment primary key,
       contrato_id int not null,

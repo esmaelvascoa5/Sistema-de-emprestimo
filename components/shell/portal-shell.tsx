@@ -60,6 +60,7 @@ const NAV: Record<PortalRole, { title: string; items: NavItem[] }[]> = {
         { href: '/devedor/pedidos', label: 'Meus pedidos', icon: FileTextIcon },
         { href: '/devedor/propostas', label: 'Propostas recebidas', icon: HandshakeIcon, badge: 'propostas' },
         { href: '/devedor/contratos', label: 'Contratos', icon: FileSignatureIcon },
+        { href: '/devedor/extensoes', label: 'Negociações de vencimento', icon: CalendarClockIcon },
         { href: '/devedor/pagamentos', label: 'Pagamentos', icon: BanknoteIcon },
         { href: '/devedor/relatorios', label: 'Relatórios', icon: FileTextIcon },
       ],

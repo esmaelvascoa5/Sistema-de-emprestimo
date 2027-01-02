@@ -8,6 +8,7 @@ import { db } from '@/lib/db'
 import { encryptKycImage } from '@/lib/kyc-crypto'
 import { account, comprovativoRendimento, documento, municipios, user } from '@/lib/db/schema'
 import { documentNumberPattern, incomeFileSchema } from '@/lib/income-document'
+import { hasRegistrationDocuments } from '@/lib/registration-documents'
 import { ok, fail, firstIssue, notify, notifyAdmins } from '@/lib/action-utils'
 import type { ActionResult } from '@/components/action-button'
 
@@ -44,12 +45,17 @@ const schema = z
     message: 'As palavras-passe não coincidem.',
     path: ['confirmPassword'],
   })
-  .refine((d) => d.tipo !== 'DEVEDOR' || Boolean(d.comprovativoTipo && d.comprovativoArquivo && documentNumberPattern.test(d.comprovativoNumero ?? '')), {
+  .refine((d) => d.tipo !== 'DEVEDOR' || d.documento_tipo === 'BILHETE_IDENTIDADE', {
+    message: 'Para o devedor, anexe o bilhete de identidade.',
+    path: ['documento_tipo'],
+  })
+  .refine((d) => (d.tipo !== 'DEVEDOR' && !d.comprovativoArquivo && !d.comprovativoNumero && !d.comprovativoTipo) ||
+    Boolean(d.comprovativoTipo && d.comprovativoArquivo && d.comprovativoArquivo.size > 0 && documentNumberPattern.test(d.comprovativoNumero ?? '')), {
     message: 'Indique o tipo, o número no formato do NIF e anexe o comprovativo.',
     path: ['comprovativoNumero'],
   })
-  .refine((d) => Boolean(d.documento_frente && (d.documento_tipo !== 'BILHETE_IDENTIDADE' || d.documento_verso)), {
-    message: 'Anexe a identificação e, no caso do BI, também o verso.',
+  .refine((d) => hasRegistrationDocuments({ tipo: d.documento_tipo, frente: d.documento_frente, verso: d.documento_verso, comprovativo: d.comprovativoArquivo, exigirComprovativo: d.tipo === 'DEVEDOR' }), {
+    message: 'Anexe a identificação, o verso do BI e, para devedores, o comprovativo.',
     path: ['documento_frente'],
   })
   .refine((d) => d.documento_tipo !== 'BILHETE_IDENTIDADE' || documentNumberPattern.test(d.documento_numero.toUpperCase()), {
@@ -124,7 +130,7 @@ export async function registerAccount(input: z.infer<typeof schema>): Promise<Ac
         imageTras,
         status: 'PENDENTE',
       })
-      if (d.tipo === 'DEVEDOR' && incomeFile && d.comprovativoTipo) {
+      if (incomeFile && d.comprovativoTipo) {
         await tx.insert(comprovativoRendimento).values({
           usuarioId: id, tipo: d.comprovativoTipo, numero: d.comprovativoNumero, arquivo: incomeFile,
         })

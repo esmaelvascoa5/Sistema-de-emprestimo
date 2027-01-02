@@ -207,7 +207,8 @@ function ProposalDialog({ pedido, onClose }: { pedido: Oportunidade; onClose: ()
                 type="number"
                 inputMode="numeric"
                 min={1000}
-                step={100}
+                max={1000000000}
+                step="0.01"
                 value={form.valorOferecido}
                 onChange={(e) => set('valorOferecido', e.target.value)}
                 required
@@ -222,7 +223,7 @@ function ProposalDialog({ pedido, onClose }: { pedido: Oportunidade; onClose: ()
                 inputMode="decimal"
                 min={0}
                 max={100}
-                step={0.1}
+                step="0.01"
                 value={form.taxaJuros}
                 onChange={(e) => set('taxaJuros', e.target.value)}
                 required
