@@ -56,16 +56,31 @@ self.addEventListener('message', (event) => {
 })
 
 self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url)
+  const request = event.request
+  const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
-  if (event.request.headers.get('authorization')) return
+  if (request.headers.get('authorization')) return
+  // Sign-in, sign-out, token and OAuth callback traffic must reach the server
+  // untouched so its cookies and redirects behave exactly as issued.
+  if (url.pathname.startsWith('/api/auth')) return
 
+  // Safari/iOS (WebKit) never exposes a clientId for navigations, so there is
+  // no way to tell which tab a request belongs to. Let those requests through
+  // so the same-origin session cookie authenticates them.
   const clientId = event.clientId || event.resultingClientId
-  event.respondWith((async () => {
-    const token = clientId ? await getToken(clientId) : ''
-    const headers = new Headers(event.request.headers)
-    if (token) headers.set('authorization', `Bearer ${token}`)
-    else headers.set('x-tab-session', 'anonymous')
-    return fetch(new Request(event.request, { headers }))
-  })())
+  if (!clientId) return
+
+  event.respondWith(
+    (async () => {
+      try {
+        const token = await getToken(clientId)
+        if (!token) return fetch(request)
+        const headers = new Headers(request.headers)
+        headers.set('authorization', `Bearer ${token}`)
+        return await fetch(new Request(request, { headers }))
+      } catch {
+        return fetch(request)
+      }
+    })(),
+  )
 })

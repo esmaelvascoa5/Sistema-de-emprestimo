@@ -44,6 +44,11 @@ function requestOrigins(request?: Request): string[] {
   return [...origins]
 }
 
+const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim()
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim()
+
+export const googleLoginEnabled = Boolean(googleClientId && googleClientSecret)
+
 export const auth = betterAuth({
   database: pool,
   baseURL:
@@ -59,6 +64,27 @@ export const auth = betterAuth({
     enabled: true,
     // Public self-registration is closed: only the admin panel creates accounts.
     disableSignUp: true,
+  },
+  socialProviders:
+    googleClientId && googleClientSecret
+      ? {
+          google: {
+            clientId: googleClientId,
+            clientSecret: googleClientSecret,
+            // Account creation stays with the administration: Google only signs
+            // in accounts that already exist with the same e-mail.
+            disableSignUp: true,
+          },
+        }
+      : {},
+  account: {
+    accountLinking: {
+      enabled: true,
+      trustedProviders: ['google'],
+      // Existing accounts were registered without e-mail verification, so the
+      // Google-verified e-mail is what authorizes the link.
+      requireLocalEmailVerified: false,
+    },
   },
   user: {
     additionalFields: {

@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { ShieldCheckIcon, GitBranchIcon, ScanLineIcon, LandmarkIcon } from 'lucide-react'
 import { getSession, homeForTipo } from '@/lib/session'
+import { googleLoginEnabled } from '@/lib/auth'
 import { LoginForm } from '@/components/auth/login-form'
 import { BrandMark } from '@/components/brand-mark'
 
@@ -52,7 +53,7 @@ export default async function EntrarPage() {
 
       <section className="flex flex-col justify-center px-6 py-12 sm:px-12 lg:px-16">
         <div className="mb-10 flex items-center lg:hidden"><BrandMark /></div>
-        <LoginForm />
+        <LoginForm googleEnabled={googleLoginEnabled} />
         <p className="mt-10 flex items-center gap-2 text-xs text-muted-foreground">
           <ShieldCheckIcon className="size-3.5" />
           Acesso auditado. Todas as ações administrativas ficam registadas.
